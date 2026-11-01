@@ -1,17 +1,11 @@
-"""Reads the repository's `.env` into this process's environment.
 
-Activity 3, Part F: *".env file with API_BASE_URL, DATABASE_URL, JWT_SECRET,
-CLOUD_STORAGE_BUCKET, CNN_SERVICE_URL (the .env file is gitignored)"*.
+"""Reads the repository's .env into this process's environment.
 
-Only the standard library is used, so satisfying that line costs the backend no
-dependency. Two rules keep it honest:
-
-  * an already-set variable always wins - a deployment supplies its secrets
-    through the platform's secret store and the checked-out file simply never
-    arrives, so nothing here can override it;
-  * a missing `.env` is not an error - every setting has a local default, which
-    is what lets a fresh clone run `RUN.bat` and do nothing else.
+An already-set environment variable always wins.
+A missing .env file is not an error.
+Only the Python standard library is required.
 """
+
 from pathlib import Path
 import os
 
@@ -22,14 +16,16 @@ _loaded = False
 
 
 def load_env(path: Path = ENV_FILE, *, reload: bool = False) -> dict:
-    """Merges `KEY=VALUE` lines from `path` into os.environ. Idempotent.
+    """Load KEY=VALUE lines from .env into os.environ.
 
-    `reload` only bypasses the "read once" guard so a test can parse a second
-    file; it does not change the precedence rule, which is unconditional -
-    a variable that is already set is never replaced.
+    Existing environment variables are never overwritten.
 
-    Returns the variables the file actually set, which makes the behaviour
-    testable without reaching into os.environ.
+    Args:
+        path: Location of the .env file.
+        reload: Allow reading another file after the first load.
+
+    Returns:
+        Dictionary containing variables newly loaded.
     """
     global _loaded
 
@@ -46,7 +42,7 @@ def load_env(path: Path = ENV_FILE, *, reload: bool = False) -> dict:
     for raw in path.read_text(encoding="utf-8").splitlines():
         line = raw.strip()
 
-        # Comments, blank lines, and the odd BOM a Windows editor leaves behind.
+        # Skip blank lines, comments, and BOM-prefixed lines.
         if not line or line.startswith("#") or line.startswith("\ufeff"):
             continue
 
@@ -57,11 +53,16 @@ def load_env(path: Path = ENV_FILE, *, reload: bool = False) -> dict:
             continue
 
         key, _, value = line.partition("=")
+
         key = key.strip()
         value = value.strip()
 
-        # Tolerate quoted values so a secret may contain a '#'.
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        # Support quoted values.
+        if (
+            len(value) >= 2
+            and value[0] == value[-1]
+            and value[0] in ("'", '"')
+        ):
             value = value[1:-1]
 
         if not key or key in os.environ:

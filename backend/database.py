@@ -1,4 +1,5 @@
 import os
+import uuid
 from urllib.parse import unquote, urlparse
 
 from envfile import load_env
@@ -288,6 +289,35 @@ def init_db():
     cursor.execute(
         "CREATE INDEX IF NOT EXISTS idx_batches_farmer ON batches (farmer_id)"
     )
+        # Temporary AI analysis drafts.
+    # These are NOT saved as batches or classification records yet.
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS analysis_drafts (
+            draft_id UUID PRIMARY KEY,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            filename TEXT NOT NULL,
+            predicted_class TEXT NOT NULL,
+            confidence REAL NOT NULL,
+            recommendation TEXT NOT NULL,
+            quality_notes TEXT,
+            image_url TEXT,
+            engine TEXT,
+            batch_name TEXT DEFAULT '',
+            notes TEXT DEFAULT '',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            expires_at TIMESTAMP NOT NULL
+        )
+    """)
+
+    cursor.execute("""
+        CREATE INDEX IF NOT EXISTS idx_analysis_drafts_user
+        ON analysis_drafts (user_id)
+    """)
+
+    cursor.execute("""
+        CREATE INDEX IF NOT EXISTS idx_analysis_drafts_expiry
+        ON analysis_drafts (expires_at)
+    """)
 
     conn.commit()
 
@@ -531,6 +561,216 @@ def save_batch_with_record(
         "batch_created_at": batch_created_at,
     }
 
+def save_analysis_draft(
+    user_id: int,
+    filename: str,
+    predicted_class: str,
+    confidence: float,
+    recommendation: str,
+    quality_notes: str | None = None,
+    image_url: str | None = None,
+    engine: str | None = None,
+    batch_name: str = "",
+    notes: str = "",
+) -> str:
+    """Stores an analysis temporarily without creating a batch or record."""
+
+    draft_id = str(uuid.uuid4())
+
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    try:
+        # Remove expired drafts belonging to this user.
+        cursor.execute("""
+            DELETE FROM analysis_drafts
+            WHERE user_id = %s AND expires_at <= CURRENT_TIMESTAMP
+        """, (user_id,))
+
+        cursor.execute("""
+            INSERT INTO analysis_drafts (
+                draft_id, user_id, filename, predicted_class,
+                confidence, recommendation, quality_notes,
+                image_url, engine, batch_name, notes, expires_at
+            )
+            VALUES (
+                %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                CURRENT_TIMESTAMP + INTERVAL '30 minutes'
+            )
+        """, (
+            draft_id,
+            user_id,
+            filename,
+            predicted_class,
+            confidence,
+            recommendation,
+            quality_notes,
+            image_url,
+            engine,
+            batch_name,
+            notes,
+        ))
+
+        conn.commit()
+        return draft_id
+
+    except Exception:
+        conn.rollback()
+        raise
+
+    finally:
+        cursor.close()
+        conn.close()
+
+
+def get_analysis_draft(draft_id: str, user_id: int) -> dict | None:
+    """Returns an active draft only if it belongs to the requesting user."""
+
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    try:
+        cursor.execute("""
+            SELECT
+                draft_id, filename, predicted_class, confidence,
+                recommendation, quality_notes, image_url, engine,
+                batch_name, notes
+            FROM analysis_drafts
+            WHERE draft_id = %s
+              AND user_id = %s
+              AND expires_at > CURRENT_TIMESTAMP
+        """, (draft_id, user_id))
+
+        row = cursor.fetchone()
+
+        if not row:
+            return None
+
+        return {
+            "draft_id": str(row[0]),
+            "filename": row[1],
+            "predicted_class": row[2],
+            "confidence": row[3],
+            "recommendation": row[4],
+            "quality_notes": row[5],
+            "image_url": row[6],
+            "engine": row[7],
+            "batch_name": row[8],
+            "notes": row[9],
+        }
+
+    finally:
+        cursor.close()
+        conn.close()
+
+
+def submit_analysis_draft(draft_id: str, user_id: int) -> dict | None:
+    """
+    Saves an analyzed draft as a classification.
+    If it has a batch name, the batch and its first record are saved
+    in one transaction. The draft is deleted only after successful saving.
+    """
+
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    try:
+        cursor.execute("""
+            SELECT
+                filename, predicted_class, confidence,
+                recommendation, quality_notes, image_url,
+                engine, batch_name, notes
+            FROM analysis_drafts
+            WHERE draft_id = %s
+              AND user_id = %s
+              AND expires_at > CURRENT_TIMESTAMP
+            FOR UPDATE
+        """, (draft_id, user_id))
+
+        row = cursor.fetchone()
+
+        if not row:
+            conn.rollback()
+            return None
+
+        (
+            filename,
+            predicted_class,
+            confidence,
+            recommendation,
+            quality_notes,
+            image_url,
+            engine,
+            batch_name,
+            notes,
+        ) = row
+
+        batch_name = (batch_name or "").strip()
+        notes = (notes or "").strip()
+
+        batch_id = None
+
+        if batch_name:
+            cursor.execute("""
+                INSERT INTO batches (farmer_id, name, notes, status)
+                VALUES (%s, %s, %s, 'Classified')
+                RETURNING id
+            """, (user_id, batch_name, notes))
+
+            batch_id = cursor.fetchone()[0]
+
+        cursor.execute("""
+            INSERT INTO classification_records (
+                filename, predicted_class, confidence,
+                recommendation, user_id, batch_id,
+                batch_name, notes, quality_notes,
+                image_url, engine
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            RETURNING id
+        """, (
+            filename,
+            predicted_class,
+            confidence,
+            recommendation,
+            user_id,
+            batch_id,
+            batch_name or None,
+            notes or None,
+            quality_notes,
+            image_url,
+            engine,
+        ))
+
+        record_id = cursor.fetchone()[0]
+
+        # Delete the draft only after the record is successfully inserted.
+        cursor.execute("""
+            DELETE FROM analysis_drafts
+            WHERE draft_id = %s AND user_id = %s
+        """, (draft_id, user_id))
+
+        conn.commit()
+
+        return {
+            "id": record_id,
+            "batch_id": batch_id,
+            "filename": filename,
+            "predicted_class": predicted_class,
+            "confidence": confidence,
+            "recommendation": recommendation,
+            "quality_notes": quality_notes,
+            "image_url": image_url,
+            "engine": engine,
+        }
+
+    except Exception:
+        conn.rollback()
+        raise
+
+    finally:
+        cursor.close()
+        conn.close()
 
 def list_batches(farmer_id=None, start_date=None, end_date=None) -> list[dict]:
     """Every batch, or a filtered slice of them.

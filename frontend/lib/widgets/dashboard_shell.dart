@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import 'package:cacao/services/api_service.dart';
 import 'package:cacao/providers/state.dart';
 import 'package:cacao/theme.dart';
@@ -7,13 +8,14 @@ import 'package:cacao/theme.dart';
 class NavItem {
   final IconData icon;
   final String label;
+
   const NavItem(this.icon, this.label);
 }
 
-/// Shared sidebar + topbar layout for the farmer, staff and admin portals.
+// Shared sidebar and topbar layout for dashboard portals.
 class DashboardShell extends ConsumerStatefulWidget {
-  final String brandSubtitle; // e.g. FERMENTATION INTELLIGENCE
-  final String sectionLabel; // e.g. WORKSPACE
+  final String brandSubtitle;
+  final String sectionLabel;
   final String breadcrumb;
   final String footerText;
   final List<NavItem> items;
@@ -22,6 +24,7 @@ class DashboardShell extends ConsumerStatefulWidget {
   final IconData userIcon;
   final String userName;
   final String userRole;
+
   final Widget Function(
     BuildContext context,
     int index,
@@ -50,10 +53,16 @@ class DashboardShell extends ConsumerStatefulWidget {
 
 class _DashboardShellState extends ConsumerState<DashboardShell> {
   int _index = 0;
+
   final _scaffoldKey = GlobalKey<ScaffoldState>();
 
   void _goTo(int i) {
-    setState(() => _index = i);
+    if (i < 0 || i >= widget.items.length) return;
+
+    setState(() {
+      _index = i;
+    });
+
     if (_scaffoldKey.currentState?.isDrawerOpen ?? false) {
       Navigator.of(context).pop();
     }
@@ -61,15 +70,77 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
 
   Future<void> _signOut() async {
     ref.read(authProvider.notifier).signOut();
+
     await CacaoApi.logout();
+
     if (!mounted) return;
+
     Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
+  Widget _appearanceButton(Pal p) {
+    final currentMode = ref.watch(themeProvider);
+
+    return PopupMenuButton<ThemeMode>(
+      tooltip: 'Appearance settings',
+      initialValue: currentMode,
+      icon: Icon(Icons.palette_outlined, color: p.text),
+      onSelected: (mode) {
+        ref.read(themeProvider.notifier).setTheme(mode);
+      },
+      itemBuilder: (context) => [
+        _appearanceItem(
+          ThemeMode.light,
+          'Light mode',
+          Icons.light_mode_outlined,
+          currentMode,
+        ),
+        _appearanceItem(
+          ThemeMode.dark,
+          'Dark mode',
+          Icons.dark_mode_outlined,
+          currentMode,
+        ),
+        _appearanceItem(
+          ThemeMode.system,
+          'System default',
+          Icons.settings_suggest_outlined,
+          currentMode,
+        ),
+      ],
+    );
+  }
+
+  PopupMenuItem<ThemeMode> _appearanceItem(
+    ThemeMode mode,
+    String label,
+    IconData icon,
+    ThemeMode currentMode,
+  ) {
+    return PopupMenuItem<ThemeMode>(
+      value: mode,
+      child: Row(
+        children: [
+          Icon(
+            icon,
+            size: 19,
+            color: currentMode == mode ? AppColors.violet : null,
+          ),
+          const SizedBox(width: 10),
+          Expanded(child: Text(label)),
+          if (currentMode == mode)
+            const Icon(Icons.check, size: 18, color: AppColors.violet),
+        ],
+      ),
+    );
+  }
+
   Widget _sidebar() {
+    final p = Pal.of(context);
+
     return Container(
       width: 270,
-      color: AppColors.forest,
+      color: p.sidebar,
       child: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -99,7 +170,7 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
                               TextSpan(text: 'Cacao'),
                               TextSpan(
                                 text: 'GradeAI',
-                                style: TextStyle(color: AppColors.dashGold),
+                                style: TextStyle(color: AppColors.gold),
                               ),
                             ],
                           ),
@@ -118,6 +189,7 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
                 ],
               ),
             ),
+
             Padding(
               padding: const EdgeInsets.fromLTRB(22, 6, 22, 8),
               child: Text(
@@ -125,11 +197,12 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
                 style: const TextStyle(
                   fontSize: 10,
                   letterSpacing: 1.2,
-                  color: Colors.white38,
+                  color: Colors.white54,
                   fontWeight: FontWeight.w700,
                 ),
               ),
             ),
+
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -143,18 +216,23 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
                 ],
               ),
             ),
+
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14),
               child: widget.sidebarCard,
             ),
+
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
               child: _NavTile(
                 item: const NavItem(Icons.home_outlined, 'Back to Home'),
                 active: false,
-                onTap: () => Navigator.of(context).popUntil((r) => r.isFirst),
+                onTap: () {
+                  Navigator.of(context).popUntil((route) => route.isFirst);
+                },
               ),
             ),
+
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
               child: _NavTile(
@@ -163,6 +241,7 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
                 onTap: _signOut,
               ),
             ),
+
             Padding(
               padding: const EdgeInsets.fromLTRB(22, 10, 22, 16),
               child: Text(
@@ -170,7 +249,7 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
                 style: const TextStyle(
                   fontSize: 9,
                   letterSpacing: 1,
-                  color: Colors.white30,
+                  color: Colors.white54,
                 ),
               ),
             ),
@@ -183,16 +262,21 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.of(context).size.width >= 960;
-    final dark = Pal.of(context).dark;
     final p = Pal.of(context);
+    final dark = p.dark;
+
+    final pageTitle = widget.titles.isEmpty
+        ? widget.breadcrumb
+        : widget.titles[_index.clamp(0, widget.titles.length - 1)];
 
     final main = Container(
       decoration: BoxDecoration(
+        color: p.background,
         image: DecorationImage(
           image: const AssetImage('assets/images/cacao-landing-bg.png'),
           fit: BoxFit.cover,
           colorFilter: ColorFilter.mode(
-            Color.fromRGBO(8, 15, 10, dark ? .74 : .38),
+            dark ? const Color(0xC017110E) : const Color(0xB0FBF6EF),
             BlendMode.srcOver,
           ),
         ),
@@ -204,16 +288,19 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
             height: 76,
             padding: const EdgeInsets.symmetric(horizontal: 20),
             decoration: BoxDecoration(
-              color: p.card.withValues(alpha: 0.94),
+              color: p.card.withValues(alpha: 0.96),
               border: Border(bottom: BorderSide(color: p.border)),
             ),
             child: Row(
               children: [
                 if (!wide)
                   IconButton(
-                    onPressed: () => _scaffoldKey.currentState?.openDrawer(),
+                    onPressed: () {
+                      _scaffoldKey.currentState?.openDrawer();
+                    },
                     icon: Icon(Icons.menu, color: p.text),
                   ),
+
                 Expanded(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -224,7 +311,7 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
                         style: TextStyle(fontSize: 11, color: p.muted),
                       ),
                       Text(
-                        widget.titles[_index],
+                        pageTitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -236,22 +323,17 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
                     ],
                   ),
                 ),
-                IconButton(
-                  tooltip: dark
-                      ? 'Switch to light mode'
-                      : 'Switch to dark mode',
-                  onPressed: () => ref.read(themeProvider.notifier).toggle(),
-                  icon: Icon(
-                    dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-                    color: p.text,
-                  ),
-                ),
+
+                _appearanceButton(p),
+
                 const SizedBox(width: 6),
+
                 CircleAvatar(
                   radius: 18,
-                  backgroundColor: AppColors.forest,
+                  backgroundColor: AppColors.violet,
                   child: Icon(widget.userIcon, size: 18, color: Colors.white),
                 ),
+
                 if (MediaQuery.of(context).size.width >= 600) ...[
                   const SizedBox(width: 10),
                   Column(
@@ -276,24 +358,31 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
               ],
             ),
           ),
+
           // Page content
           Expanded(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(22),
+              padding: EdgeInsets.symmetric(
+                horizontal: MediaQuery.of(context).size.width < 600 ? 16 : 40,
+                vertical: 32,
+              ),
               child: Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 1180),
+                  constraints: const BoxConstraints(maxWidth: 1280),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      KeyedSubtree(
-                        key: ValueKey(_index),
-                        child: widget.pageBuilder(context, _index, _goTo),
-                      ),
+                      if (widget.items.isNotEmpty)
+                        KeyedSubtree(
+                          key: ValueKey(_index),
+                          child: widget.pageBuilder(context, _index, _goTo),
+                        ),
+
                       const SizedBox(height: 30),
-                      const Text(
+
+                      Text(
                         'CacaoGradeAI · Fermentation Classification & Quality Assessment',
-                        style: TextStyle(fontSize: 11, color: Colors.white60),
+                        style: TextStyle(fontSize: 11, color: p.muted),
                       ),
                     ],
                   ),
@@ -308,10 +397,6 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
     return Scaffold(
       key: _scaffoldKey,
       drawer: wide ? null : Drawer(width: 270, child: _sidebar()),
-      // Activity 2, Part A - the client is described as having "bottom
-      // navigation and role-based routing". The sidebar already routes by role
-      // on wide layouts; below 960px the bottom bar is how a phone moves
-      // between the same destinations.
       bottomNavigationBar: wide ? null : _bottomNav(p),
       body: wide
           ? Row(
@@ -324,18 +409,17 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
     );
   }
 
-  /// Bottom bar shown on phone-width layouts.
-  ///
-  /// It mirrors the sidebar exactly (same [NavItem]s, same index), so a role
-  /// never gains or loses a destination by rotating the device. Past five
-  /// destinations the labels stop fitting, so they collapse to the selected
-  /// one instead of ellipsising into mush.
+  // Bottom navigation for phone-width layouts.
   Widget _bottomNav(Pal p) {
+    if (widget.items.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
     final crowded = widget.items.length > 5;
 
     return Container(
       decoration: BoxDecoration(
-        color: p.card.withValues(alpha: 0.98),
+        color: p.card,
         border: Border(top: BorderSide(color: p.border)),
       ),
       child: SafeArea(
@@ -366,6 +450,7 @@ class _NavTile extends StatelessWidget {
   final NavItem item;
   final bool active;
   final VoidCallback onTap;
+
   const _NavTile({
     required this.item,
     required this.active,
@@ -391,9 +476,11 @@ class _NavTile extends StatelessWidget {
                 Icon(
                   item.icon,
                   size: 20,
-                  color: active ? AppColors.dashGold : Colors.white70,
+                  color: active ? AppColors.gold : Colors.white70,
                 ),
+
                 const SizedBox(width: 12),
+
                 Expanded(
                   child: Text(
                     item.label,
@@ -413,11 +500,12 @@ class _NavTile extends StatelessWidget {
   }
 }
 
-/// Small translucent info card shown above "Back to Home" in each sidebar.
+// Small information card in the sidebar.
 class SidebarInfoCard extends StatelessWidget {
   final IconData icon;
   final String title;
   final String body;
+
   const SidebarInfoCard({
     super.key,
     required this.icon,
@@ -433,12 +521,15 @@ class SidebarInfoCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: AppColors.dashGold, size: 20),
+          Icon(icon, color: AppColors.gold, size: 20),
+
           const SizedBox(height: 6),
+
           Text(
             title,
             style: const TextStyle(
@@ -447,11 +538,13 @@ class SidebarInfoCard extends StatelessWidget {
               fontSize: 12.5,
             ),
           ),
+
           const SizedBox(height: 3),
+
           Text(
             body,
             style: const TextStyle(
-              color: Colors.white60,
+              color: Colors.white70,
               fontSize: 11,
               height: 1.5,
             ),

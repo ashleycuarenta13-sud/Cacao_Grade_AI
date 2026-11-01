@@ -1,17 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+
 import 'package:cacao/models/models.dart';
 import 'package:cacao/theme.dart';
 
 String fmtDate(DateTime d) => DateFormat('MMM d, y').format(d);
 
-/// Fermentation trend bars built from `GET /api/trends`.
-///
-/// Part A - business logic: "aggregation of batch/fermentation trend data for
-/// the dashboard". The arithmetic happens on the server; this only draws it.
+// Fermentation trend bars built from GET /api/trends.
 class TrendsCard extends StatelessWidget {
   final Map<String, dynamic>? trends;
   final int totalRecords;
+
   const TrendsCard({
     super.key,
     required this.trends,
@@ -21,6 +20,7 @@ class TrendsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
+
     final stages = (trends?['stages'] as List? ?? const [])
         .whereType<Map>()
         .map((e) => Map<String, dynamic>.from(e))
@@ -29,6 +29,7 @@ class TrendsCard extends StatelessWidget {
     Widget bar(Map<String, dynamic> s) {
       final count = (s['count'] ?? 0) as num;
       final avg = s['average_confidence'];
+
       final share = totalRecords > 0
           ? (count / totalRecords).clamp(0.0, 1.0)
           : 0.0;
@@ -38,9 +39,6 @@ class TrendsCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Both halves can outgrow a phone-width card, so each gets to shrink
-            // rather than pushing the Row past its 340px budget. The bar below
-            // still carries the proportion when the meta line has to truncate.
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -106,6 +104,7 @@ class ResponsiveGrid extends StatelessWidget {
   final List<Widget> children;
   final double minWidth;
   final double gap;
+
   const ResponsiveGrid({
     super.key,
     required this.children,
@@ -118,8 +117,11 @@ class ResponsiveGrid extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, box) {
         final maxCols = children.isEmpty ? 1 : children.length;
+
         final cols = (box.maxWidth / minWidth).floor().clamp(1, maxCols);
+
         final w = (box.maxWidth - gap * (cols - 1)) / cols;
+
         return Wrap(
           spacing: gap,
           runSpacing: gap,
@@ -133,6 +135,7 @@ class ResponsiveGrid extends StatelessWidget {
 class SurfaceCard extends StatelessWidget {
   final Widget child;
   final EdgeInsets padding;
+
   const SurfaceCard({
     super.key,
     required this.child,
@@ -142,17 +145,18 @@ class SurfaceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
+
     return Container(
       padding: padding,
       decoration: BoxDecoration(
         color: p.card,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: p.border),
-        boxShadow: const [
+        boxShadow: [
           BoxShadow(
-            color: Color(0x0F1D3523),
+            color: Colors.black.withValues(alpha: p.dark ? 0.12 : 0.04),
             blurRadius: 22,
-            offset: Offset(0, 5),
+            offset: const Offset(0, 5),
           ),
         ],
       ),
@@ -166,6 +170,7 @@ class SectionHeading extends StatelessWidget {
   final String subtitle;
   final Widget? trailing;
   final bool compact;
+
   const SectionHeading({
     super.key,
     required this.title,
@@ -177,6 +182,7 @@ class SectionHeading extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
+
     return Padding(
       padding: EdgeInsets.only(bottom: compact ? 14 : 18),
       child: Row(
@@ -191,21 +197,15 @@ class SectionHeading extends StatelessWidget {
                   style: TextStyle(
                     fontSize: compact ? 16 : 20,
                     fontWeight: FontWeight.w800,
-                    color: compact ? p.text : Colors.white,
+                    color: p.text,
                   ),
                 ),
                 const SizedBox(height: 3),
-                Text(
-                  subtitle,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: compact ? p.muted : Colors.white70,
-                  ),
-                ),
+                Text(subtitle, style: TextStyle(fontSize: 12, color: p.muted)),
               ],
             ),
           ),
-          ?trailing,
+          if (trailing != null) ...[const SizedBox(width: 12), trailing!],
         ],
       ),
     );
@@ -217,6 +217,7 @@ class StatCard extends StatelessWidget {
   final IconData icon;
   final String value;
   final String caption;
+
   const StatCard({
     super.key,
     required this.label,
@@ -228,14 +229,13 @@ class StatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
+
     return SurfaceCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              // Expanded so a long label wraps instead of overflowing the card
-              // when the grid packs several StatCards into a narrow column.
               Expanded(
                 child: Text(
                   label,
@@ -269,6 +269,7 @@ class StatCard extends StatelessWidget {
 
 class StatusBadge extends StatelessWidget {
   final String status;
+
   const StatusBadge(this.status, {super.key});
 
   @override
@@ -278,6 +279,7 @@ class StatusBadge extends StatelessWidget {
         : status == 'Flagged'
         ? AppColors.red
         : AppColors.amber;
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
@@ -294,11 +296,13 @@ class StatusBadge extends StatelessWidget {
 
 class EmptyNote extends StatelessWidget {
   final String message;
+
   const EmptyNote(this.message, {super.key});
 
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 26, horizontal: 8),
       child: Center(
@@ -315,11 +319,13 @@ class EmptyNote extends StatelessWidget {
 class RecordTile extends StatelessWidget {
   final Batch batch;
   final VoidCallback? onTap;
+
   const RecordTile({super.key, required this.batch, this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
+
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(14),
@@ -383,6 +389,7 @@ class PrimaryButton extends StatelessWidget {
   final String label;
   final IconData? icon;
   final VoidCallback? onPressed;
+
   const PrimaryButton({
     super.key,
     required this.label,
@@ -392,13 +399,15 @@ class PrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = Pal.of(context);
+
     return FilledButton(
       onPressed: onPressed,
       style: FilledButton.styleFrom(
-        backgroundColor: AppColors.dashGold,
-        foregroundColor: AppColors.forest,
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        backgroundColor: p.dark ? AppColors.gold : AppColors.violet,
+        foregroundColor: p.dark ? AppColors.brown950 : Colors.white,
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         textStyle: const TextStyle(fontWeight: FontWeight.w800),
       ),
       child: Row(
@@ -415,14 +424,17 @@ class PrimaryButton extends StatelessWidget {
 class DetailRow extends StatelessWidget {
   final String label;
   final String? value;
+
   const DetailRow(this.label, this.value, {super.key});
 
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
+
     final v = (value == null || value!.trim().isEmpty)
         ? 'Not provided'
         : value!;
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 7),
       child: Column(
@@ -451,6 +463,7 @@ Future<void> showDetailsDialog(
   List<DetailRow> rows,
 ) {
   final p = Pal.of(context);
+
   return showDialog(
     context: context,
     builder: (_) => Dialog(
@@ -510,10 +523,12 @@ List<DetailRow> batchDetailRows(Batch b) => [
   DetailRow('Quality Notes', b.qualityNotes),
 ];
 
-/// Search + status filter + table. Used by the staff and admin batch pages.
+// Search + status filter + table.
+// Used by the staff and admin batch pages.
 class BatchBrowser extends StatefulWidget {
   final List<Batch> batches;
   final void Function(Batch) onView;
+
   const BatchBrowser({super.key, required this.batches, required this.onView});
 
   @override
@@ -527,13 +542,16 @@ class _BatchBrowserState extends State<BatchBrowser> {
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
+
     final list = widget.batches.where((b) {
       final q = _q.toLowerCase();
+
       final matchQ =
           q.isEmpty ||
           b.name.toLowerCase().contains(q) ||
           b.id.toLowerCase().contains(q) ||
           b.fileName.toLowerCase().contains(q);
+
       return matchQ && (_status == 'all' || b.status == _status);
     }).toList();
 
@@ -549,7 +567,9 @@ class _BatchBrowserState extends State<BatchBrowser> {
               SizedBox(
                 width: 280,
                 child: TextField(
-                  onChanged: (v) => setState(() => _q = v),
+                  onChanged: (v) {
+                    setState(() => _q = v);
+                  },
                   decoration: const InputDecoration(
                     prefixIcon: Icon(Icons.search),
                     hintText: 'Search batch name, ID, or file',
@@ -570,7 +590,11 @@ class _BatchBrowserState extends State<BatchBrowser> {
                   ),
                   DropdownMenuItem(value: 'Flagged', child: Text('Flagged')),
                 ],
-                onChanged: (v) => setState(() => _status = v ?? 'all'),
+                onChanged: (v) {
+                  setState(() {
+                    _status = v ?? 'all';
+                  });
+                },
               ),
             ],
           ),
@@ -593,55 +617,50 @@ class _BatchBrowserState extends State<BatchBrowser> {
                   DataColumn(label: Text('STATUS')),
                   DataColumn(label: Text('ACTION')),
                 ],
-                rows: list
-                    .map(
-                      (b) => DataRow(
-                        cells: [
-                          DataCell(
-                            Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  b.name,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                                Text(
-                                  b.fileName,
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    color: p.muted,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          DataCell(
+                rows: list.map((b) {
+                  return DataRow(
+                    cells: [
+                      DataCell(
+                        Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
                             Text(
-                              fmtDate(b.createdAt),
-                              style: const TextStyle(fontSize: 12),
+                              b.name,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 13,
+                              ),
                             ),
-                          ),
-                          DataCell(
                             Text(
-                              b.stageLabel,
-                              style: const TextStyle(fontSize: 12),
+                              b.fileName,
+                              style: TextStyle(fontSize: 10, color: p.muted),
                             ),
-                          ),
-                          DataCell(StatusBadge(b.status)),
-                          DataCell(
-                            TextButton(
-                              onPressed: () => widget.onView(b),
-                              child: const Text('View'),
-                            ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    )
-                    .toList(),
+                      DataCell(
+                        Text(
+                          fmtDate(b.createdAt),
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                      DataCell(
+                        Text(
+                          b.stageLabel,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                      DataCell(StatusBadge(b.status)),
+                      DataCell(
+                        TextButton(
+                          onPressed: () => widget.onView(b),
+                          child: const Text('View'),
+                        ),
+                      ),
+                    ],
+                  );
+                }).toList(),
               ),
             ),
         ],

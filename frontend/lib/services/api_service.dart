@@ -30,7 +30,10 @@ class JwtInterceptor extends Interceptor {
   const JwtInterceptor();
 
   @override
-  void onRequest(RequestOptions options, RequestInterceptorHandler handler) async {
+  void onRequest(
+    RequestOptions options,
+    RequestInterceptorHandler handler,
+  ) async {
     try {
       final token = await CacaoApi.readToken();
 
@@ -62,20 +65,22 @@ class CacaoApi {
   /// Builds a client. Passing [adapter] swaps only the transport, which is
   /// how the widget tests stand in for the FastAPI backend.
   static Dio newClient({HttpClientAdapter? adapter}) {
-    final dio = Dio(BaseOptions(
-      baseUrl: kApiBaseUrl,
-      connectTimeout: const Duration(seconds: 20),
-      receiveTimeout: const Duration(seconds: 20),
+    final dio = Dio(
+      BaseOptions(
+        baseUrl: kApiBaseUrl,
+        connectTimeout: const Duration(seconds: 20),
+        receiveTimeout: const Duration(seconds: 20),
 
-      // Every HTTP status is a *response*, not a transport error. The code
-      // below decides what each one means, which is what keeps 422 (the photo
-      // is unusable - never retry) distinguishable from 502/503 (the CNN
-      // service hiccuped - queue it and retry), and the offline queue in
-      // providers/pending_uploads.dart depends on that distinction.
-      validateStatus: (status) => status != null && status < 600,
+        // Every HTTP status is a *response*, not a transport error. The code
+        // below decides what each one means, which is what keeps 422 (the photo
+        // is unusable - never retry) distinguishable from 502/503 (the CNN
+        // service hiccuped - queue it and retry), and the offline queue in
+        // providers/pending_uploads.dart depends on that distinction.
+        validateStatus: (status) => status != null && status < 600,
 
-      responseType: ResponseType.json,
-    ));
+        responseType: ResponseType.json,
+      ),
+    );
 
     dio.interceptors.add(const JwtInterceptor());
 
@@ -132,21 +137,23 @@ class CacaoApi {
 
       if (error.type == DioExceptionType.badCertificate) {
         return const ApiException(
-            'The server certificate could not be trusted.');
+          'The server certificate could not be trusted.',
+        );
       }
     }
 
     return ApiException(
-        'Cannot reach the backend server. Make sure it is running on $kApiBaseUrl.');
+      'Cannot reach the backend server. Make sure it is running on $kApiBaseUrl.',
+    );
   }
 
   /// The backend answers with `{id, full_name, email, role, dashboard}`;
   /// `AppUser.fromJson` expects `{id, name, email, role}`.
   static AppUser userFromApi(Map<String, dynamic> json) => AppUser.fromJson({
-        ...json,
-        'name': json['full_name'] ?? json['name'] ?? '',
-        'status': 'Active',
-      });
+    ...json,
+    'name': json['full_name'] ?? json['name'] ?? '',
+    'status': 'Active',
+  });
 
   // ---------------------------------------------------------------- session
 
@@ -167,7 +174,10 @@ class CacaoApi {
 
   // -------------------------------------------------------------------- auth
 
-  static Future<AppUser> _post(String path, {Map<String, dynamic>? body}) async {
+  static Future<AppUser> _post(
+    String path, {
+    Map<String, dynamic>? body,
+  }) async {
     try {
       final response = await client.post(path, data: body);
 
@@ -191,18 +201,15 @@ class CacaoApi {
     required String fullName,
     required String email,
     required String password,
-  }) =>
-      _post('/api/auth/register', body: {
-        'full_name': fullName,
-        'email': email,
-        'password': password,
-      });
+  }) => _post(
+    '/api/auth/register',
+    body: {'full_name': fullName, 'email': email, 'password': password},
+  );
 
   static Future<AppUser> login({
     required String email,
     required String password,
-  }) =>
-      _post('/api/auth/login', body: {'email': email, 'password': password});
+  }) => _post('/api/auth/login', body: {'email': email, 'password': password});
 
   /// Revalidates the stored bearer token. Returns `null` when the session
   /// is no longer valid.
@@ -219,7 +226,8 @@ class CacaoApi {
       }
 
       return userFromApi(
-          Map<String, dynamic>.from(_asMap(response.data)['user'] as Map));
+        Map<String, dynamic>.from(_asMap(response.data)['user'] as Map),
+      );
     } catch (_) {
       // Backend unreachable - keep the local session instead of logging out.
       return null;
@@ -263,10 +271,13 @@ class CacaoApi {
   /// Only the keys present in [fields] are sent, so the server updates just
   /// what the user edited (and a partial update cannot blank the rest).
   static Future<Map<String, dynamic>> updateProfile(
-      Map<String, String> fields) async {
+    Map<String, String> fields,
+  ) async {
     try {
-      final response =
-          await client.put('/api/auth/profile', data: Map.of(fields));
+      final response = await client.put(
+        '/api/auth/profile',
+        data: Map.of(fields),
+      );
 
       if ((response.statusCode ?? 0) >= 400) {
         throw ApiException(readDetail(response), response.statusCode);
@@ -392,10 +403,14 @@ class CacaoApi {
   /// [role] may be either the label (`'Extension Worker'`) or the backend
   /// slug (`'extension_worker'`); the server normalises both.
   static Future<Map<String, dynamic>> updateUserRole(
-      int userId, String role) async {
+    int userId,
+    String role,
+  ) async {
     try {
-      final response =
-          await client.patch('/api/admin/users/$userId', data: {'role': role});
+      final response = await client.patch(
+        '/api/admin/users/$userId',
+        data: {'role': role},
+      );
 
       if ((response.statusCode ?? 0) >= 400) {
         throw ApiException(readDetail(response), response.statusCode);
@@ -419,6 +434,87 @@ class CacaoApi {
   ///
   /// [onSendProgress] drives the upload progress indicator Activity 3, Part C
   /// asks the Upload screen for.
+
+  /// Runs CNN and AI analysis without saving a classification record.
+  static Future<Map<String, dynamic>> analyze({
+    required Uint8List bytes,
+    required String fileName,
+    required String batchName,
+    String notes = '',
+    void Function(int sent, int total)? onSendProgress,
+  }) async {
+    if (await readToken() == null) {
+      throw const ApiException(
+        'Please sign in again before analyzing a photo.',
+        401,
+      );
+    }
+
+    final subtype = fileName.toLowerCase().endsWith('.png') ? 'png' : 'jpeg';
+
+    try {
+      final response = await client.post(
+        '/api/analyze',
+        data: FormData.fromMap({
+          'file': MultipartFile.fromBytes(
+            bytes,
+            filename: fileName,
+            contentType: MediaType('image', subtype),
+          ),
+          'batch_name': batchName,
+          'notes': notes,
+        }),
+        options: Options(
+          sendTimeout: const Duration(seconds: 60),
+          receiveTimeout: const Duration(seconds: 60),
+        ),
+        onSendProgress: onSendProgress,
+      );
+
+      if ((response.statusCode ?? 0) >= 400) {
+        throw ApiException(readDetail(response), response.statusCode);
+      }
+
+      if (response.data is! Map) {
+        throw const ApiException('Unexpected response from the server.');
+      }
+
+      return Map<String, dynamic>.from(response.data);
+    } on Object catch (error) {
+      throw toApiException(error);
+    }
+  }
+
+  static Future<Map<String, dynamic>> submitAnalysis({
+    required String draftId,
+  }) async {
+    if (await readToken() == null) {
+      throw const ApiException(
+        'Please sign in again before submitting this batch.',
+        401,
+      );
+    }
+
+    try {
+      final response = await client.post(
+        '/api/submit-analysis',
+        data: FormData.fromMap({'draft_id': draftId}),
+      );
+
+      if ((response.statusCode ?? 0) >= 400) {
+        throw ApiException(readDetail(response), response.statusCode);
+      }
+
+      if (response.data is! Map) {
+        throw const ApiException('Unexpected response from the server.');
+      }
+
+      return Map<String, dynamic>.from(response.data);
+    } on Object catch (error) {
+      throw toApiException(error);
+    }
+  }
+
   static Future<Map<String, dynamic>> classify({
     required Uint8List bytes,
     required String fileName,
@@ -428,7 +524,9 @@ class CacaoApi {
   }) async {
     if (await readToken() == null) {
       throw const ApiException(
-          'Please sign in again before submitting a photo.', 401);
+        'Please sign in again before submitting a photo.',
+        401,
+      );
     }
 
     final subtype = fileName.toLowerCase().endsWith('.png') ? 'png' : 'jpeg';

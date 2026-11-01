@@ -2,62 +2,117 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class AppColors {
-  // Landing page (brown theme)
+  // Brand palette
   static const brown950 = Color(0xFF1D0E09);
   static const brown900 = Color(0xFF29130C);
   static const brown800 = Color(0xFF3B1D12);
   static const brown700 = Color(0xFF59301E);
+
   static const cream = Color(0xFFFBF6EF);
   static const cream2 = Color(0xFFF2E8DB);
   static const gold = Color(0xFFE7B55F);
+
   static const violet = Color(0xFF7852A9);
   static const violetDark = Color(0xFF57357F);
+
   static const textBrown = Color(0xFF2A1A14);
   static const mutedBrown = Color(0xFF776B64);
-
-  // Dashboards (forest green theme)
-  static const forest = Color(0xFF193B2A);
-  static const forestLight = Color(0xFF28543A);
-  static const leaf = Color(0xFF527C50);
-  static const dashGold = Color(0xFFC6A45D);
 
   // Status colors
   static const red = Color(0xFFBD6257);
   static const green = Color(0xFF64895B);
   static const amber = Color(0xFFE4A52B);
+
+  // Legacy aliases used by existing dashboard files.
+  static const forest = brown800;
+  static const forestLight = brown700;
+  static const leaf = violet;
+  static const dashGold = gold;
 }
 
-/// Light/dark palette helper for the dashboards.
 class Pal {
   final bool dark;
-  const Pal(this.dark);
-  factory Pal.of(BuildContext c) => Pal(Theme.of(c).brightness == Brightness.dark);
 
-  Color get card => dark ? const Color(0xFF16231A) : Colors.white;
-  Color get text => dark ? const Color(0xFFE9EFE6) : const Color(0xFF26362B);
-  Color get muted => dark ? const Color(0xFF9DAA9E) : const Color(0xFF7A857B);
-  Color get border => dark ? const Color(0xFF2A3B2E) : const Color(0xFFE5E9E0);
-  Color get soft => dark ? const Color(0xFF1F3325) : const Color(0xFFEDF3E9);
-  Color get accent => dark ? AppColors.dashGold : AppColors.forest;
+  const Pal(this.dark);
+
+  factory Pal.of(BuildContext context) {
+    return Pal(Theme.of(context).brightness == Brightness.dark);
+  }
+
+  Color get background => dark ? const Color(0xFF17110E) : AppColors.cream;
+
+  Color get card => dark ? const Color(0xFF251A15) : Colors.white;
+
+  Color get text => dark ? const Color(0xFFF6EDE4) : AppColors.textBrown;
+
+  Color get muted => dark ? const Color(0xFFB7A79B) : AppColors.mutedBrown;
+
+  Color get border => dark ? const Color(0xFF443127) : const Color(0xFFE9DED2);
+
+  Color get soft => dark ? const Color(0xFF302119) : AppColors.cream2;
+
+  Color get accent => dark ? AppColors.gold : AppColors.violet;
+
+  Color get sidebar => dark ? AppColors.brown950 : AppColors.brown900;
+
+  Color get hero => dark ? AppColors.brown900 : AppColors.brown800;
 }
 
 class AppTheme {
-  static ThemeData _build(Brightness b) {
+  static ThemeData _build(Brightness brightness) {
+    final dark = brightness == Brightness.dark;
+
+    final scheme = ColorScheme.fromSeed(
+      seedColor: AppColors.violet,
+      brightness: brightness,
+      primary: dark ? AppColors.gold : AppColors.violet,
+      secondary: AppColors.gold,
+      surface: dark ? const Color(0xFF251A15) : Colors.white,
+      error: AppColors.red,
+    );
+
     final base = ThemeData(
       useMaterial3: true,
-      brightness: b,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: AppColors.forest,
-        brightness: b,
-      ),
+      brightness: brightness,
+      colorScheme: scheme,
     );
+
     return base.copyWith(
-      scaffoldBackgroundColor:
-          b == Brightness.dark ? const Color(0xFF0F1A12) : const Color(0xFFF5F6F0),
-      textTheme: GoogleFonts.dmSansTextTheme(base.textTheme),
+      scaffoldBackgroundColor: dark ? const Color(0xFF17110E) : AppColors.cream,
+
+      textTheme: GoogleFonts.dmSansTextTheme(base.textTheme).apply(
+        bodyColor: dark ? const Color(0xFFF6EDE4) : AppColors.textBrown,
+        displayColor: dark ? const Color(0xFFF6EDE4) : AppColors.textBrown,
+      ),
+
+      appBarTheme: AppBarTheme(
+        backgroundColor: dark ? const Color(0xFF251A15) : AppColors.cream,
+        foregroundColor: dark ? AppColors.cream : AppColors.textBrown,
+        elevation: 0,
+        centerTitle: false,
+      ),
+
+      cardTheme: CardThemeData(
+        color: dark ? const Color(0xFF251A15) : Colors.white,
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(
+            color: dark ? const Color(0xFF443127) : const Color(0xFFE9DED2),
+          ),
+        ),
+      ),
+
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: dark ? const Color(0xFF302119) : Colors.white,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+      ),
     );
   }
 
   static ThemeData get light => _build(Brightness.light);
+
   static ThemeData get dark => _build(Brightness.dark);
 }

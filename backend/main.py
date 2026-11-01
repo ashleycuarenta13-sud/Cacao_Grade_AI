@@ -1,12 +1,15 @@
 import os
 import re
 import uuid
-import base64
+import json
 from fastapi import Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from anthropic import AsyncAnthropic
 from datetime import datetime
 from pathlib import Path
+
+from envfile import load_env
+
+load_env()
 
 from fastapi import FastAPI, File, Form, Header, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -27,7 +30,10 @@ from database import (
     get_batch_owner,
     delete_batch,
     fermentation_trends,
-    get_roles
+    get_roles,
+    save_analysis_draft,
+    get_analysis_draft,
+    submit_analysis_draft
 )
 from auth import (
     AuthError,
@@ -290,18 +296,79 @@ def database_test():
         "message": "Backend is connected to PostgreSQL!"
     }
 
-AI_MODEL = os.getenv("CACAO_AI_MODEL", "claude-haiku-5-5")
+# Local AI configuration. Ollama runs separately from the CNN service.
+AI_PROVIDER = os.getenv("CACAO_AI_PROVIDER", "ollama").strip().lower()
+AI_MODEL = os.getenv("CACAO_AI_MODEL", "llama3.2:1b")
+OLLAMA_BASE_URL = os.getenv(
+    "OLLAMA_BASE_URL", "http://127.0.0.1:11434"
+).rstrip("/")
+OLLAMA_GENERATE_URL = f"{OLLAMA_BASE_URL}/api/generate"
 
-AI_SYSTEM_PROMPT = (
-    "You assist cacao farmers in the Philippines. You receive a cut-test photo "
-    "and the result of an automatic fermentation classifier. Write a short "
-    "recommendation in plain English (2 to 3 sentences) based on what you can "
-    "see in the photo and the classifier result. Give practical next steps such "
-    "as fermentation, drying or re-checking the batch. Do not invent numbers, "
-    "dates or diagnoses you cannot see. If the photo does not clearly show cut "
-    "cacao beans, or the confidence is low, say so and ask for a clearer photo. "
-    "Reply with the recommendation text only."
-)
+
+async def _ollama_recommendation(
+    stage: str,
+    confidence: float,
+    quality_notes: str | None,
+    fallback: str,
+) -> str:
+    """Generate advice from CNN metadata; Ollama does not inspect the image."""
+    if AI_PROVIDER != "ollama":
+        return fallback
+
+    prompt = f"""
+You are a careful cacao fermentation assistant for farmers in the Philippines.
+
+The image has already been classified by a separate CNN model. You cannot see
+or inspect the image. Do not claim that you saw the image or observed visual
+details. Use only this supplied information:
+
+CNN predicted fermentation stage: {stage.replace('_', ' ')}
+CNN confidence: {float(confidence) * 100:.1f}%
+Reference quality note: {quality_notes or 'No reference note available.'}
+Existing rule-based recommendation: {fallback}
+
+Write a concise practical recommendation in simple English (2 to 3 sentences).
+Make it relevant to the predicted stage. Do not invent measurements, dates,
+laboratory results, or visual observations. If confidence is below
+{LOW_CONFIDENCE_THRESHOLD * 100:.0f}%, clearly say that the result needs
+verification and recommend retaking a clear cut-test photo.
+Return only a JSON object with one string field named "recommendation".
+"""
+
+    try:
+        async with httpx.AsyncClient(timeout=45.0) as client:
+            response = await client.post(
+                OLLAMA_GENERATE_URL,
+                json={
+                    "model": AI_MODEL,
+                    "prompt": prompt,
+                    "stream": False,
+                    "format": "json",
+                    "options": {"temperature": 0.2},
+                },
+            )
+            response.raise_for_status()
+
+        payload = response.json()
+        response_text = str(payload.get("response", "")).strip()
+        if response_text.startswith("```"):
+            response_text = re.sub(
+                r"^```(?:json)?\\s*|\\s*```$",
+                "",
+                response_text,
+                flags=re.IGNORECASE,
+            ).strip()
+
+        result = json.loads(response_text)
+        recommendation = result.get("recommendation")
+        if not isinstance(recommendation, str) or not recommendation.strip():
+            raise ValueError("Ollama returned an empty recommendation.")
+
+        return recommendation.strip()
+
+    except Exception as exc:
+        print(f"Ollama recommendation failed; using rule-based text: {exc}")
+        return fallback
 
 
 async def ai_recommendation(
@@ -312,48 +379,255 @@ async def ai_recommendation(
     quality_notes: str | None,
     fallback: str,
 ) -> str:
-    """Photo-specific advice from Claude; falls back to the rule-based text."""
-    if not os.getenv("ANTHROPIC_API_KEY"):
-        return fallback
+    """Backward-compatible wrapper for the legacy classify endpoint.
 
-    media_type = "image/png" if content_type == "image/png" else "image/jpeg"
+    image_bytes and content_type remain in the signature for existing callers.
+    Ollama receives classifier metadata only; the CNN remains the image model.
+    """
+    return await _ollama_recommendation(
+        stage=stage,
+        confidence=confidence,
+        quality_notes=quality_notes,
+        fallback=fallback,
+    )
+
+
+async def ai_cacao_analysis(
+    image_bytes: bytes,
+    content_type: str,
+    stage: str,
+    confidence: float,
+) -> dict:
+    """Return reference-based quality notes and an Ollama recommendation.
+
+    The text-only Ollama model cannot inspect the uploaded photo. The CNN
+    prediction and the application's validated reference notes are used
+    instead of inventing photo-specific observations.
+    """
+    quality_notes = QUALITY_NOTES.get(stage, "No quality reference is available.")
+    fallback = RECOMMENDATIONS.get(
+        stage, "Please review the cacao fermentation result."
+    )
+
+    if float(confidence) < LOW_CONFIDENCE_THRESHOLD:
+        fallback += LOW_CONFIDENCE_NOTE
+
+    recommendation = await _ollama_recommendation(
+        stage=stage,
+        confidence=confidence,
+        quality_notes=quality_notes,
+        fallback=fallback,
+    )
+
+    # Keep the low-confidence warning even if the model omits it.
+    if (
+        float(confidence) < LOW_CONFIDENCE_THRESHOLD
+        and "confidence" not in recommendation.lower()
+    ):
+        recommendation = f"{recommendation} {LOW_CONFIDENCE_NOTE.strip()}"
+
+    return {
+        "quality_notes": quality_notes,
+        "recommendation": recommendation,
+    }
+
+
+@app.post("/api/analyze")
+async def analyze_cacao(
+    file: UploadFile = File(...),
+    batch_name: str = Form(default=""),
+    notes: str = Form(default=""),
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+):
+    # Authentication
+    token = credentials.credentials if credentials else ""
+    user = get_user_by_token(token)
+
+    if user is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Session expired or not logged in."
+        )
+
+    if user["role"] not in CLASSIFY_ROLES:
+        raise HTTPException(
+            status_code=403,
+            detail="You are not allowed to analyze cacao photos."
+        )
+
+    # Validate image
+    if file.content_type not in ALLOWED_IMAGE_TYPES:
+        raise HTTPException(
+            status_code=422,
+            detail="Only JPG and PNG images are allowed."
+        )
+
+    image_bytes = await file.read()
+
+    if not image_bytes:
+        raise HTTPException(
+            status_code=422,
+            detail="The uploaded image is empty."
+        )
+
+    if len(image_bytes) > MAX_IMAGE_BYTES:
+        raise HTTPException(
+            status_code=422,
+            detail="Image size must not exceed 10MB."
+        )
+
+    # Store image
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+
+    filename = (
+        f"{uuid.uuid4().hex}"
+        f"{_safe_suffix(file.filename, file.content_type)}"
+    )
+
+    (UPLOAD_DIR / filename).write_bytes(image_bytes)
+
+    image_url = f"/uploads/{filename}"
+
+    # CNN inference
+    try:
+        async with httpx.AsyncClient(
+            timeout=30.0,
+            verify=_cnn_verify()
+        ) as client:
+            response = await client.post(
+                CNN_SERVICE_URL,
+                files={
+                    "file": (
+                        file.filename,
+                        image_bytes,
+                        file.content_type
+                    )
+                }
+            )
+
+    except httpx.RequestError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"CNN service is unavailable: {str(exc)}"
+        )
+
+    if response.status_code != 200:
+        raise HTTPException(
+            status_code=502,
+            detail="CNN service returned an error."
+        )
+
+    cnn_result = response.json()
+
+    if cnn_result.get("status") == "waiting":
+        return {
+            "status": "waiting",
+            "message": "CNN model is not trained yet.",
+            "filename": file.filename,
+            "image_url": image_url
+        }
+
+    predicted_class = _normalise_class(
+        cnn_result.get("predicted_class")
+    )
+
+    confidence = cnn_result.get("confidence")
+
+    if (
+        predicted_class not in RECOMMENDATIONS
+        or confidence is None
+    ):
+        raise HTTPException(
+            status_code=502,
+            detail="Invalid response from CNN service."
+        )
+
+    # Generate both fields using AI.
+    ai_result = await ai_cacao_analysis(
+        image_bytes=image_bytes,
+        content_type=file.content_type,
+        stage=predicted_class,
+        confidence=confidence,
+    )
+
+    clean_name = batch_name.strip()[:80]
+    clean_notes = notes.strip()[:500]
+
+    # Save temporary draft only.
+    draft_id = save_analysis_draft(
+        user_id=user["id"],
+        filename=file.filename,
+        predicted_class=predicted_class,
+        confidence=float(confidence),
+        recommendation=ai_result["recommendation"],
+        quality_notes=ai_result["quality_notes"],
+        image_url=image_url,
+        engine=cnn_result.get("engine"),
+        batch_name=clean_name,
+        notes=clean_notes,
+    )
+
+    return {
+        "status": "success",
+        "draft_id": draft_id,
+        "filename": file.filename,
+        "predicted_class": predicted_class,
+        "confidence": confidence,
+        "quality_notes": ai_result["quality_notes"],
+        "recommendation": ai_result["recommendation"],
+        "image_url": image_url,
+        "engine": cnn_result.get("engine"),
+        "saved": False,
+    }
+
+@app.post("/api/submit-analysis")
+def submit_analyzed_cacao(
+    draft_id: str = Form(...),
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+):
+    token = credentials.credentials if credentials else ""
+    user = get_user_by_token(token)
+
+    if user is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Session expired or not logged in."
+        )
+
+    if user["role"] not in CLASSIFY_ROLES:
+        raise HTTPException(
+            status_code=403,
+            detail="You are not allowed to submit batches."
+        )
 
     try:
-        client = AsyncAnthropic(timeout=20.0)
-        message = await client.messages.create(
-            model=AI_MODEL,
-            max_tokens=250,
-            system=AI_SYSTEM_PROMPT,
-            messages=[{
-                "role": "user",
-                "content": [
-                    {
-                        "type": "image",
-                        "source": {
-                            "type": "base64",
-                            "media_type": media_type,
-                            "data": base64.b64encode(image_bytes).decode("ascii"),
-                        },
-                    },
-                    {
-                        "type": "text",
-                        "text": (
-                            f"Classifier result: {stage.replace('_', ' ')} "
-                            f"({float(confidence) * 100:.1f}% confidence). "
-                            f"Reference note: {quality_notes or 'none'}"
-                        ),
-                    },
-                ],
-            }],
+        uuid.UUID(draft_id)
+    except ValueError:
+        raise HTTPException(
+            status_code=422,
+            detail="Invalid analysis draft ID."
         )
-        text = "".join(
-            block.text for block in message.content if block.type == "text"
-        ).strip()
-        return text or fallback
-    except Exception as exc:
-        print(f"AI recommendation failed, using rule-based text: {exc}")
-        return fallback
 
+    # This saves the existing analysis.
+    # It does NOT run CNN or AI again.
+    saved = submit_analysis_draft(
+        draft_id=draft_id,
+        user_id=user["id"],
+    )
+
+    if saved is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Analysis draft not found or expired. Please analyze again."
+        )
+
+    return {
+        "status": "success",
+        "message": "Cacao batch submitted successfully.",
+        "saved": True,
+        **saved,
+    }
+    
 @app.post("/api/classify")
 async def classify_image(
     file: UploadFile = File(...),

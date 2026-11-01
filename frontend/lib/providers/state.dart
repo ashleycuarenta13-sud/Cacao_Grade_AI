@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -11,7 +12,9 @@ const _kUsers = 'ACC_registered_users';
 const _kActivity = 'ACC_admin_activity';
 
 /// Overridden in main() after SharedPreferences is ready.
-final prefsProvider = Provider<SharedPreferences>((ref) => throw UnimplementedError());
+final prefsProvider = Provider<SharedPreferences>(
+  (ref) => throw UnimplementedError(),
+);
 
 List<Map<String, dynamic>> _readList(SharedPreferences p, String key) {
   try {
@@ -19,7 +22,10 @@ List<Map<String, dynamic>> _readList(SharedPreferences p, String key) {
     if (s == null) return [];
     final d = jsonDecode(s);
     if (d is List) {
-      return d.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      return d
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
     }
   } catch (_) {}
   return [];
@@ -28,21 +34,48 @@ List<Map<String, dynamic>> _readList(SharedPreferences p, String key) {
 // ---------- Theme ----------
 class ThemeNotifier extends Notifier<ThemeMode> {
   @override
-  ThemeMode build() =>
-      ref.read(prefsProvider).getString(_kTheme) == 'dark' ? ThemeMode.dark : ThemeMode.light;
+  ThemeMode build() {
+    final saved = ref.read(prefsProvider).getString(_kTheme);
 
-  void toggle() {
-    state = state == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
-    ref.read(prefsProvider).setString(_kTheme, state == ThemeMode.dark ? 'dark' : 'light');
+    switch (saved) {
+      case 'dark':
+        return ThemeMode.dark;
+      case 'system':
+        return ThemeMode.system;
+      case 'light':
+      default:
+        return ThemeMode.light;
+    }
+  }
+
+  Future<void> setTheme(ThemeMode mode) async {
+    state = mode;
+
+    final value = switch (mode) {
+      ThemeMode.dark => 'dark',
+      ThemeMode.system => 'system',
+      ThemeMode.light => 'light',
+    };
+
+    await ref.read(prefsProvider).setString(_kTheme, value);
+  }
+
+  Future<void> toggle() async {
+    await setTheme(state == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark);
   }
 }
 
-final themeProvider = NotifierProvider<ThemeNotifier, ThemeMode>(ThemeNotifier.new);
+final themeProvider = NotifierProvider<ThemeNotifier, ThemeMode>(
+  ThemeNotifier.new,
+);
 
 // ---------- Batches ----------
 class BatchesNotifier extends Notifier<List<Batch>> {
   @override
-  List<Batch> build() => _readList(ref.read(prefsProvider), _kBatches).map(Batch.fromJson).toList();
+  List<Batch> build() => _readList(
+    ref.read(prefsProvider),
+    _kBatches,
+  ).map(Batch.fromJson).toList();
 
   void _save() => ref
       .read(prefsProvider)
@@ -59,7 +92,9 @@ class BatchesNotifier extends Notifier<List<Batch>> {
   }
 }
 
-final batchesProvider = NotifierProvider<BatchesNotifier, List<Batch>>(BatchesNotifier.new);
+final batchesProvider = NotifierProvider<BatchesNotifier, List<Batch>>(
+  BatchesNotifier.new,
+);
 
 /// Batch records as stored on the server (`GET /api/batches`).
 ///
@@ -83,18 +118,24 @@ final trendsProvider = FutureProvider<Map<String, dynamic>>((ref) {
 /// after it assigns a role, so both paths refresh the same store.
 Future<void> refreshUsers(WidgetRef ref) async {
   final rows = await CacaoApi.fetchUsers();
-  ref.read(usersProvider.notifier)
+  ref
+      .read(usersProvider.notifier)
       .replaceAll(rows.map(CacaoApi.userFromApi).toList());
 }
 
 // ---------- Users ----------
 class UsersNotifier extends Notifier<List<AppUser>> {
   @override
-  List<AppUser> build() => _readList(ref.read(prefsProvider), _kUsers).map(AppUser.fromJson).toList();
+  List<AppUser> build() => _readList(
+    ref.read(prefsProvider),
+    _kUsers,
+  ).map(AppUser.fromJson).toList();
 
   void add(AppUser u) {
     state = [u, ...state];
-    ref.read(prefsProvider).setString(_kUsers, jsonEncode(state.map((e) => e.toJson()).toList()));
+    ref
+        .read(prefsProvider)
+        .setString(_kUsers, jsonEncode(state.map((e) => e.toJson()).toList()));
   }
 
   AppUser? findByEmail(String email) {
@@ -107,11 +148,15 @@ class UsersNotifier extends Notifier<List<AppUser>> {
   /// Overwrites the local list with the accounts returned by the backend.
   void replaceAll(List<AppUser> list) {
     state = list;
-    ref.read(prefsProvider).setString(_kUsers, jsonEncode(state.map((e) => e.toJson()).toList()));
+    ref
+        .read(prefsProvider)
+        .setString(_kUsers, jsonEncode(state.map((e) => e.toJson()).toList()));
   }
 }
 
-final usersProvider = NotifierProvider<UsersNotifier, List<AppUser>>(UsersNotifier.new);
+final usersProvider = NotifierProvider<UsersNotifier, List<AppUser>>(
+  UsersNotifier.new,
+);
 
 // ---------- Signed-in session ----------
 const _kAuthUser = 'ACC_auth_user';
@@ -147,15 +192,20 @@ final authProvider = NotifierProvider<AuthNotifier, AppUser?>(AuthNotifier.new);
 // ---------- Activity log ----------
 class ActivityNotifier extends Notifier<List<ActivityItem>> {
   @override
-  List<ActivityItem> build() =>
-      _readList(ref.read(prefsProvider), _kActivity).map(ActivityItem.fromJson).toList();
+  List<ActivityItem> build() => _readList(
+    ref.read(prefsProvider),
+    _kActivity,
+  ).map(ActivityItem.fromJson).toList();
 
   void _save() => ref
       .read(prefsProvider)
       .setString(_kActivity, jsonEncode(state.map((e) => e.toJson()).toList()));
 
   void log(String action, String details) {
-    state = [ActivityItem(action: action, details: details, time: DateTime.now()), ...state];
+    state = [
+      ActivityItem(action: action, details: details, time: DateTime.now()),
+      ...state,
+    ];
     _save();
   }
 
@@ -165,4 +215,6 @@ class ActivityNotifier extends Notifier<List<ActivityItem>> {
   }
 }
 
-final activityProvider = NotifierProvider<ActivityNotifier, List<ActivityItem>>(ActivityNotifier.new);
+final activityProvider = NotifierProvider<ActivityNotifier, List<ActivityItem>>(
+  ActivityNotifier.new,
+);

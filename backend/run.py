@@ -1,17 +1,20 @@
+
 """Launches the backend, optionally over HTTPS.
 
-    python run.py           http://127.0.0.1:8000   (default, plaintext)
-    python run.py --ssl     https://127.0.0.1:8000
-
-Activity 2, Part A - Security controls asks for HTTPS on every hop. RUN.bat
-stays plaintext so the coursework setup keeps working without a certificate;
-RUN_SSL.bat passes --ssl once make_cert.py has written certs/."""
+    python run.py        http://127.0.0.1:8000 (default, plaintext)
+    python run.py --ssl  https://127.0.0.1:8000
+"""
 
 import os
 import sys
 from pathlib import Path
 
 import uvicorn
+
+from envfile import load_env
+
+# Load the root .env before the application is imported.
+load_env()
 
 CERT_DIR = Path(__file__).resolve().parent.parent / "certs"
 
@@ -31,13 +34,9 @@ def main() -> None:
         )
 
     if use_ssl:
-        # `main` reads these at import time, so they have to be in place
-        # before uvicorn pulls the application in. Pointing the inference hop
-        # at TLS and trusting our own certificate is what keeps
-        # "HTTPS for all ... server-service communication" true by default
-        # rather than by remembering two environment variables.
         os.environ.setdefault(
-            "CACAO_CNN_URL", "https://127.0.0.1:8001/predict"
+            "CACAO_CNN_URL",
+            "https://127.0.0.1:8001/predict"
         )
         os.environ.setdefault("CACAO_CNN_CA", str(cert))
 
