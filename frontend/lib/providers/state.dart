@@ -112,6 +112,12 @@ final trendsProvider = FutureProvider<Map<String, dynamic>>((ref) {
   return CacaoApi.fetchTrends();
 });
 
+/// Centralized activity logs from PostgreSQL (admins only).
+final adminActivitiesProvider =
+    FutureProvider<List<Map<String, dynamic>>>((ref) {
+  return CacaoApi.fetchAdminActivities();
+});
+
 /// Reloads [usersProvider] from `GET /api/admin/users` (admins only).
 ///
 /// Shared by the landing page's post-login load and by the admin console

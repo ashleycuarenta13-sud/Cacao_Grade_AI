@@ -32,57 +32,65 @@ class Batch {
   });
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'notes': notes,
-        'fileName': fileName,
-        'status': status,
-        'stage': stage,
-        'confidence': confidence,
-        'qualityNotes': qualityNotes,
-        'recommendation': recommendation,
-        'createdAt': createdAt.toIso8601String(),
-        'farmer': farmer,
-        'recordCount': recordCount,
-      };
+    'id': id,
+    'name': name,
+    'notes': notes,
+    'fileName': fileName,
+    'status': status,
+    'stage': stage,
+    'confidence': confidence,
+    'qualityNotes': qualityNotes,
+    'recommendation': recommendation,
+    'createdAt': createdAt.toIso8601String(),
+    'farmer': farmer,
+    'recordCount': recordCount,
+  };
 
   factory Batch.fromJson(Map<String, dynamic> j) => Batch(
-        id: '${j['id'] ?? ''}',
-        name: '${j['name'] ?? 'Unnamed Batch'}',
-        notes: '${j['notes'] ?? ''}',
-        fileName: '${j['fileName'] ?? ''}',
-        status: '${j['status'] ?? 'Pending'}',
-        stage: j['stage'] is String ? j['stage'] as String : null,
-        confidence: j['confidence'] is num ? (j['confidence'] as num).toDouble() : null,
-        qualityNotes: j['qualityNotes'] as String?,
-        recommendation: j['recommendation'] as String?,
-        createdAt: DateTime.tryParse('${j['createdAt']}') ?? DateTime.now(),
-        farmer: '${j['farmer'] ?? ''}',
-        recordCount: j['recordCount'] is num ? (j['recordCount'] as num).toInt() : 0,
-      );
+    id: '${j['id'] ?? ''}',
+    name: '${j['name'] ?? 'Unnamed Batch'}',
+    notes: '${j['notes'] ?? ''}',
+    fileName: '${j['fileName'] ?? ''}',
+    status: '${j['status'] ?? 'Pending'}',
+    stage: j['stage'] is String ? j['stage'] as String : null,
+    confidence: j['confidence'] is num
+        ? (j['confidence'] as num).toDouble()
+        : null,
+    qualityNotes: j['qualityNotes'] as String?,
+    recommendation: j['recommendation'] as String?,
+    createdAt: DateTime.tryParse('${j['createdAt']}') ?? DateTime.now(),
+    farmer: '${j['farmer'] ?? ''}',
+    recordCount: j['recordCount'] is num
+        ? (j['recordCount'] as num).toInt()
+        : 0,
+  );
 
-  String get stageLabel => stage == null ? 'Awaiting classification' : stageName(stage!);
-  String get confidenceLabel =>
-      confidence == null ? 'Unavailable' : '${(confidence! * 100).toStringAsFixed(1)}%';
+  String get stageLabel =>
+      stage == null ? 'Awaiting classification' : stageName(stage!);
+  String get confidenceLabel => confidence == null
+      ? 'Unavailable'
+      : '${(confidence! * 100).toStringAsFixed(1)}%';
 
   /// Maps a row returned by the backend's `GET /api/batches`.
   ///
   /// The server answers with `farmer`, `record_count`, and the batch's latest
   /// classification rather than with the local `fileName`/`stage` spelling.
   factory Batch.fromApi(Map<String, dynamic> j) => Batch(
-        id: '${j['id'] ?? ''}',
-        name: '${j['name'] ?? 'Unnamed Batch'}',
-        notes: '${j['notes'] ?? ''}',
-        fileName: '${j['latest_filename'] ?? ''}',
-        status: '${j['status'] ?? 'Pending'}',
-        stage: j['latest_stage'] is String ? j['latest_stage'] as String : null,
-        confidence: j['latest_confidence'] is num
-            ? (j['latest_confidence'] as num).toDouble()
-            : null,
-        createdAt: DateTime.tryParse('${j['created_at']}') ?? DateTime.now(),
-        farmer: '${j['farmer'] ?? ''}',
-        recordCount: j['record_count'] is num ? (j['record_count'] as num).toInt() : 0,
-      );
+    id: '${j['id'] ?? ''}',
+    name: '${j['name'] ?? 'Unnamed Batch'}',
+    notes: '${j['notes'] ?? ''}',
+    fileName: '${j['latest_filename'] ?? ''}',
+    status: '${j['status'] ?? 'Pending'}',
+    stage: j['latest_stage'] is String ? j['latest_stage'] as String : null,
+    confidence: j['latest_confidence'] is num
+        ? (j['latest_confidence'] as num).toDouble()
+        : null,
+    createdAt: DateTime.tryParse('${j['created_at']}') ?? DateTime.now(),
+    farmer: '${j['farmer'] ?? ''}',
+    recordCount: j['record_count'] is num
+        ? (j['record_count'] as num).toInt()
+        : 0,
+  );
 }
 
 /// `'well_fermented'` -> `'Well-Fermented'`.
@@ -141,11 +149,9 @@ class AppUser {
   final String id;
   final String name;
   final String email;
-
-  /// One of the five documented actors, as the UI labels it:
-  /// `Farmer | Staff | Buyer | Extension Worker | Admin`.
   final String role;
   final String status;
+  final String? profilePicture;
 
   const AppUser({
     required this.id,
@@ -153,35 +159,49 @@ class AppUser {
     required this.email,
     this.role = 'Farmer',
     this.status = 'Active',
+    this.profilePicture,
   });
 
-  Map<String, dynamic> toJson() =>
-      {'id': id, 'name': name, 'email': email, 'role': role, 'status': status};
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'email': email,
+    'role': role,
+    'status': status,
+    'profile_picture': profilePicture,
+  };
 
-  /// The slug the backend stores in `users.role`, e.g. `extension_worker`.
   String get roleKey => roleSlug(role);
 
   factory AppUser.fromJson(Map<String, dynamic> j) => AppUser(
-        id: '${j['id'] ?? ''}',
-        name: '${j['name'] ?? 'Unnamed User'}',
-        email: '${j['email'] ?? ''}',
-        role: roleLabel('${j['role'] ?? 'Farmer'}'),
-        status: '${j['status'] ?? 'Active'}',
-      );
+    id: '${j['id'] ?? ''}',
+    name: '${j['name'] ?? 'Unnamed User'}',
+    email: '${j['email'] ?? ''}',
+    role: roleLabel('${j['role'] ?? 'Farmer'}'),
+    status: '${j['status'] ?? 'Active'}',
+    profilePicture: j['profile_picture'] ?? j['profilePicture'],
+  );
 }
 
 class ActivityItem {
   final String action;
   final String details;
   final DateTime time;
-  const ActivityItem({required this.action, required this.details, required this.time});
+  const ActivityItem({
+    required this.action,
+    required this.details,
+    required this.time,
+  });
 
-  Map<String, dynamic> toJson() =>
-      {'action': action, 'details': details, 'time': time.toIso8601String()};
+  Map<String, dynamic> toJson() => {
+    'action': action,
+    'details': details,
+    'time': time.toIso8601String(),
+  };
 
   factory ActivityItem.fromJson(Map<String, dynamic> j) => ActivityItem(
-        action: '${j['action'] ?? ''}',
-        details: '${j['details'] ?? ''}',
-        time: DateTime.tryParse('${j['time']}') ?? DateTime.now(),
-      );
+    action: '${j['action'] ?? ''}',
+    details: '${j['details'] ?? ''}',
+    time: DateTime.tryParse('${j['time']}') ?? DateTime.now(),
+  );
 }

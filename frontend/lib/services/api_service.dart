@@ -102,15 +102,25 @@ class CacaoApi {
         final detail = body['detail'];
 
         if (detail is String) return detail;
+
+        if (detail is Map) {
+          final message = detail['message'];
+
+          if (message is String && message.isNotEmpty) {
+            return message;
+          }
+        }
+
         if (detail is List && detail.isNotEmpty) {
           final first = detail.first;
+
           if (first is Map && first['msg'] != null) {
             return first['msg'].toString();
           }
         }
       }
     } catch (_) {
-      // Not JSON - fall through to the generic message.
+      // Not JSON - use the generic message below.
     }
 
     return 'Server returned an error (${response.statusCode}).';
@@ -289,6 +299,92 @@ class CacaoApi {
     }
   }
 
+  // Change email
+  static Future<Map<String, dynamic>> changeEmail({
+    required String currentPassword,
+    required String newEmail,
+  }) async {
+    try {
+      final response = await client.post(
+        '/api/auth/change-email',
+        data: {'current_password': currentPassword, 'new_email': newEmail},
+      );
+
+      if ((response.statusCode ?? 0) >= 400) {
+        throw ApiException(readDetail(response), response.statusCode);
+      }
+
+      return _asMap(response.data);
+    } on Object catch (error) {
+      throw toApiException(error);
+    }
+  }
+
+  // Change password
+  static Future<Map<String, dynamic>> changePassword({
+    required String currentPassword,
+    required String newPassword,
+    required String confirmPassword,
+  }) async {
+    try {
+      final response = await client.post(
+        '/api/auth/change-password',
+        data: {
+          'current_password': currentPassword,
+          'new_password': newPassword,
+          'confirm_password': confirmPassword,
+        },
+      );
+
+      if ((response.statusCode ?? 0) >= 400) {
+        throw ApiException(readDetail(response), response.statusCode);
+      }
+
+      return _asMap(response.data);
+    } on Object catch (error) {
+      throw toApiException(error);
+    }
+  }
+
+  // Upload profile picture
+  static Future<Map<String, dynamic>> uploadProfilePicture({
+    required Uint8List bytes,
+    required String fileName,
+  }) async {
+    final lowerName = fileName.toLowerCase();
+
+    final subtype = lowerName.endsWith('.png')
+        ? 'png'
+        : lowerName.endsWith('.jpg') || lowerName.endsWith('.jpeg')
+        ? 'jpeg'
+        : null;
+
+    if (subtype == null) {
+      throw const ApiException('Only JPG and PNG images are allowed.');
+    }
+
+    try {
+      final response = await client.post(
+        '/api/auth/profile-picture',
+        data: FormData.fromMap({
+          'file': MultipartFile.fromBytes(
+            bytes,
+            filename: fileName,
+            contentType: MediaType('image', subtype),
+          ),
+        }),
+      );
+
+      if ((response.statusCode ?? 0) >= 400) {
+        throw ApiException(readDetail(response), response.statusCode);
+      }
+
+      return _asMap(response.data);
+    } on Object catch (error) {
+      throw toApiException(error);
+    }
+  }
+
   // ------------------------------------------------------------- data calls
 
   static Map<String, dynamic> _asMap(dynamic data) {
@@ -389,6 +485,32 @@ class CacaoApi {
   /// Registered accounts (`GET /api/admin/users`, admins only).
   static Future<List<Map<String, dynamic>>> fetchUsers() =>
       _getList('/api/admin/users');
+
+  /// Records an activity for the currently authenticated user.
+  static Future<Map<String, dynamic>> logActivity({
+    required String action,
+    String details = '',
+  }) async {
+    try {
+      final response = await client.post(
+        '/api/activity',
+        data: {'action': action, 'details': details},
+      );
+
+      if ((response.statusCode ?? 0) >= 400) {
+        throw ApiException(readDetail(response), response.statusCode);
+      }
+
+      return _asMap(response.data);
+    } on Object catch (error) {
+      throw toApiException(error);
+    }
+  }
+
+  /// Retrieves centralized activity logs (admins only).
+  static Future<List<Map<String, dynamic>>> fetchAdminActivities({
+    int limit = 200,
+  }) => _getList('/api/admin/activity', query: {'limit': limit});
 
   /// The five documented actors (`GET /api/roles`).
   ///

@@ -28,6 +28,8 @@ import 'package:cacao/routes/app_routes.dart';
 
 import 'package:cacao/screens/report/report_form_screen.dart';
 
+import 'package:cacao/screens/farmer/profile_screen.dart';
+
 class FarmerDashboard extends ConsumerWidget {
   final AppUser user;
 
@@ -90,7 +92,7 @@ class FarmerDashboard extends ConsumerWidget {
             return const _History();
 
           default:
-            return _Profile(user: user);
+            return const ProfileScreen();
         }
       },
     );
@@ -1881,101 +1883,3 @@ class _History extends ConsumerWidget {
     );
   }
 }
-
-// ---------------- Profile ----------------
-
-class _Profile extends StatelessWidget {
-  final AppUser user;
-
-  const _Profile({required this.user});
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Pal.of(context);
-
-    Widget row(String l, String v) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-
-        children: [
-          Text(l, style: TextStyle(color: p.muted, fontSize: 13)),
-
-          Text(
-            v,
-
-            style: TextStyle(
-              color: p.text,
-
-              fontWeight: FontWeight.w800,
-
-              fontSize: 13,
-            ),
-          ),
-        ],
-      ),
-    );
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-
-      children: [
-        const SectionHeading(
-          title: 'My Profile',
-
-          subtitle: 'Farmer account information.',
-        ),
-
-        Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
-
-            child: SurfaceCard(
-              child: Column(
-                children: [
-                  CircleAvatar(
-                    radius: 38,
-
-                    backgroundColor: AppColors.forest,
-
-                    child: const Icon(
-                      Icons.agriculture,
-
-                      size: 36,
-
-                      color: Colors.white,
-                    ),
-                  ),
-
-                  const SizedBox(height: 12),
-
-                  Text(
-                    user.name,
-
-                    style: TextStyle(
-                      fontSize: 20,
-
-                      fontWeight: FontWeight.w800,
-
-                      color: p.text,
-                    ),
-                  ),
-
-                  Text(user.email, style: TextStyle(color: p.muted)),
-
-                  Divider(height: 28, color: p.border),
-
-                  row('Account Role', user.role),
-
-                  row('System', 'CacaoGradeAI'),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-

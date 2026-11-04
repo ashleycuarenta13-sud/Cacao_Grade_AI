@@ -33,7 +33,9 @@ from database import (
     get_roles,
     save_analysis_draft,
     get_analysis_draft,
-    submit_analysis_draft
+    submit_analysis_draft,
+    save_activity_log,
+    get_all_activity_logs,
 )
 from auth import (
     AuthError,
@@ -47,9 +49,23 @@ from auth import (
     purge_expired_sessions,
     get_profile,
     update_user_profile,
+    change_user_email,
+    change_user_password,
     list_users,
     update_user_role
 )
+
+UPLOAD_DIR = Path(__file__).resolve().parent / "uploads"
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+
+PROFILE_PICTURE_DIR = UPLOAD_DIR / "profile_pictures"
+MAX_PROFILE_PICTURE_BYTES = 5 * 1024 * 1024
+
+ALLOWED_PROFILE_PICTURE_TYPES = {
+    "image/jpeg",
+    "image/jpg",
+    "image/png"
+}
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -108,10 +124,12 @@ def _cnn_verify():
     local = CERT_DIR / "cert.pem"
     return str(local) if local.exists() else True
 
-# Local stand-in for the Google Cloud Storage bucket in the activity document:
-# every uploaded cut-test photo is kept here and served back through
-# GET /uploads/{name}.
-UPLOAD_DIR = Path(__file__).resolve().parent / "uploads"
+MAX_PROFILE_PICTURE_BYTES = 5 * 1024 * 1024
+ALLOWED_PROFILE_PICTURE_TYPES = {
+    "image/jpeg",
+    "image/jpg",
+    "image/png"
+}
 
 # The five actors the activity document lists. They are rows in the `roles`
 # table (seeded by database.seed_roles); this set is only the guard used at
@@ -432,6 +450,7 @@ async def ai_cacao_analysis(
     }
 
 
+
 @app.post("/api/analyze")
 async def analyze_cacao(
     file: UploadFile = File(...),
@@ -455,7 +474,7 @@ async def analyze_cacao(
             detail="You are not allowed to analyze cacao photos."
         )
 
-    # Validate image
+    # Validate uploaded image
     if file.content_type not in ALLOWED_IMAGE_TYPES:
         raise HTTPException(
             status_code=422,
@@ -485,7 +504,6 @@ async def analyze_cacao(
     )
 
     (UPLOAD_DIR / filename).write_bytes(image_bytes)
-
     image_url = f"/uploads/{filename}"
 
     # CNN inference
@@ -511,7 +529,22 @@ async def analyze_cacao(
             detail=f"CNN service is unavailable: {str(exc)}"
         )
 
+    # Handle CNN errors OUTSIDE the except block
     if response.status_code != 200:
+        if 400 <= response.status_code < 500:
+            try:
+                detail = response.json().get(
+                    "detail",
+                    "The uploaded image could not be validated."
+                )
+            except Exception:
+                detail = "The uploaded image could not be validated."
+
+            raise HTTPException(
+                status_code=422,
+                detail=detail
+            )
+
         raise HTTPException(
             status_code=502,
             detail="CNN service returned an error."
@@ -527,6 +560,7 @@ async def analyze_cacao(
             "image_url": image_url
         }
 
+    # Read fermentation prediction
     predicted_class = _normalise_class(
         cnn_result.get("predicted_class")
     )
@@ -542,7 +576,7 @@ async def analyze_cacao(
             detail="Invalid response from CNN service."
         )
 
-    # Generate both fields using AI.
+    # Generate quality notes and AI recommendation
     ai_result = await ai_cacao_analysis(
         image_bytes=image_bytes,
         content_type=file.content_type,
@@ -553,7 +587,7 @@ async def analyze_cacao(
     clean_name = batch_name.strip()[:80]
     clean_notes = notes.strip()[:500]
 
-    # Save temporary draft only.
+    # Save temporary draft only
     draft_id = save_analysis_draft(
         user_id=user["id"],
         filename=file.filename,
@@ -571,6 +605,7 @@ async def analyze_cacao(
         "status": "success",
         "draft_id": draft_id,
         "filename": file.filename,
+        "validation": cnn_result.get("validation"),
         "predicted_class": predicted_class,
         "confidence": confidence,
         "quality_notes": ai_result["quality_notes"],
@@ -815,6 +850,7 @@ async def classify_image(
         "id": record_id,
         "batch_id": batch_id,
         "filename": file.filename,
+        "validation": cnn_result.get("validation"),
         "predicted_class": predicted_class,
         "confidence": confidence,
         "quality_notes": quality_notes,
@@ -834,6 +870,17 @@ def stored_image(name: str):
 
     return FileResponse(target)
 
+@app.get("/uploads/profile_pictures/{name}")
+def stored_profile_picture(name: str):
+    if not name or Path(name).name != name:
+        raise HTTPException(status_code=404, detail="Image not found.")
+
+    target = PROFILE_PICTURE_DIR / name
+
+    if not target.is_file():
+        raise HTTPException(status_code=404, detail="Image not found.")
+
+    return FileResponse(target)
 
 @app.get("/api/history")
 def classification_history(authorization: str = Depends(get_auth_header)):
@@ -1108,15 +1155,39 @@ def me(
 
 
 
-class ProfileUpdate(BaseModel):
-    """The body Activity 3, Part D specifies for PUT /api/auth/profile.
 
-    Every field is optional so a client can send only what it changed; a
-    field left out is left alone rather than being blanked.
-    """
+class ProfileUpdate(BaseModel):
+    # Personal information
     full_name: str | None = Field(default=None, max_length=120)
     contact: str | None = Field(default=None, max_length=60)
-    email: str | None = Field(default=None, max_length=254)
+    date_of_birth: str | None = None
+    gender: str | None = Field(default=None, max_length=30)
+
+    # Address information
+    address: str | None = None
+    barangay: str | None = Field(default=None, max_length=100)
+    municipality: str | None = Field(default=None, max_length=100)
+    province: str | None = Field(default=None, max_length=100)
+
+    # Farm information
+    farm_name: str | None = Field(default=None, max_length=150)
+    farm_location: str | None = None
+    farm_size: float | None = None
+    cacao_variety: str | None = Field(default=None, max_length=100)
+    tree_count: int | None = None
+    years_experience: int | None = None
+    farming_method: str | None = Field(default=None, max_length=100)
+
+
+class EmailChangeRequest(BaseModel):
+    current_password: str = Field(min_length=1)
+    new_email: str = Field(min_length=5, max_length=254)
+
+
+class PasswordChangeRequest(BaseModel):
+    current_password: str = Field(min_length=1)
+    new_password: str = Field(min_length=8, max_length=128)
+    confirm_password: str = Field(min_length=8, max_length=128)
 
 
 @app.get("/api/auth/profile")
@@ -1134,36 +1205,193 @@ def read_profile(authorization: str = Header(default="")):
     return {"status": "success", "user": profile}
 
 
-@app.put("/api/auth/profile")
-def write_profile(payload: ProfileUpdate, authorization: str = Header(default="")):
-    """Activity 3, Part D - *Update profile*.
 
-    Contract: `200 + updated user / 400`. Any authenticated role may edit its
-    own name and contact details. The role is deliberately absent from the
-    body - re-pointing an account is `PATCH /api/admin/users/{id}` and an
-    administrator's call alone, so a self-service edit cannot be used to
-    escalate.
-    """
+@app.put("/api/auth/profile")
+def write_profile(
+    payload: ProfileUpdate,
+    authorization: str = Header(default="")
+):
     user = _require_user(authorization)
 
     if payload.full_name is not None and not payload.full_name.strip():
-        raise HTTPException(status_code=400, detail="The name cannot be empty.")
+        raise HTTPException(
+            status_code=400,
+            detail="The name cannot be empty."
+        )
+
+    if payload.farm_size is not None and payload.farm_size < 0:
+        raise HTTPException(
+            status_code=400,
+            detail="Farm size cannot be negative."
+        )
+
+    if payload.tree_count is not None and payload.tree_count < 0:
+        raise HTTPException(
+            status_code=400,
+            detail="Tree count cannot be negative."
+        )
+
+    if payload.years_experience is not None and payload.years_experience < 0:
+        raise HTTPException(
+            status_code=400,
+            detail="Years of experience cannot be negative."
+        )
 
     try:
         updated = update_user_profile(
             user["id"],
-            full_name=payload.full_name,
-            contact=payload.contact,
-            email=payload.email
+            **payload.model_dump(exclude_unset=True)
         )
+
     except AuthError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
     if updated is None:
-        raise HTTPException(status_code=401, detail="Session expired or not logged in.")
+        raise HTTPException(
+            status_code=401,
+            detail="Session expired or not logged in."
+        )
 
-    return {"status": "success", "user": updated}
+    return {
+        "status": "success",
+        "message": "Profile updated successfully.",
+        "user": updated
+    }
 
+
+@app.post("/api/auth/change-email")
+def change_email(
+    payload: EmailChangeRequest,
+    authorization: str = Header(default="")
+):
+    user = _require_user(authorization)
+
+    try:
+        updated = change_user_email(
+            user["id"],
+            payload.current_password,
+            payload.new_email
+        )
+
+    except AuthError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    return {
+        "status": "success",
+        "message": "Email changed successfully.",
+        "user": updated
+    }
+
+
+@app.post("/api/auth/change-password")
+def change_password(
+    payload: PasswordChangeRequest,
+    authorization: str = Header(default="")
+):
+    user = _require_user(authorization)
+
+    if payload.new_password != payload.confirm_password:
+        raise HTTPException(
+            status_code=400,
+            detail="New password and confirmation do not match."
+        )
+
+    try:
+        change_user_password(
+            user["id"],
+            payload.current_password,
+            payload.new_password
+        )
+
+    except AuthError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    return {
+        "status": "success",
+        "message": "Password changed successfully."
+    }
+
+
+@app.post("/api/auth/profile-picture")
+async def upload_profile_picture(
+    file: UploadFile = File(...),
+    authorization: str = Header(default="")
+):
+    user = _require_user(authorization)
+
+    if file.content_type not in ALLOWED_PROFILE_PICTURE_TYPES:
+        raise HTTPException(
+            status_code=422,
+            detail="Only JPG and PNG images are allowed."
+        )
+
+    image_bytes = await file.read()
+
+    if not image_bytes:
+        raise HTTPException(
+            status_code=422,
+            detail="The uploaded image is empty."
+        )
+
+    if len(image_bytes) > MAX_PROFILE_PICTURE_BYTES:
+        raise HTTPException(
+            status_code=422,
+            detail="Profile picture must not exceed 5MB."
+        )
+
+    # Verify actual file signature, not just the MIME type.
+    is_jpeg = image_bytes.startswith(b"\xff\xd8\xff")
+    is_png = image_bytes.startswith(b"\x89PNG\r\n\x1a\n")
+
+    if not (is_jpeg or is_png):
+        raise HTTPException(
+            status_code=422,
+            detail="Invalid JPG or PNG image."
+        )
+
+    extension = ".jpg" if is_jpeg else ".png"
+    filename = f"{uuid.uuid4().hex}{extension}"
+
+    PROFILE_PICTURE_DIR.mkdir(
+        parents=True,
+        exist_ok=True
+    )
+
+    file_path = PROFILE_PICTURE_DIR / filename
+
+    try:
+        file_path.write_bytes(image_bytes)
+
+        relative_path = f"/uploads/profile_pictures/{filename}"
+
+        updated = update_user_profile(
+            user["id"],
+            profile_picture=relative_path
+        )
+
+        if updated is None:
+            file_path.unlink(missing_ok=True)
+            raise HTTPException(
+                status_code=404,
+                detail="User profile not found."
+            )
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        file_path.unlink(missing_ok=True)
+        raise HTTPException(
+            status_code=500,
+            detail="Could not save profile picture."
+        )
+
+    return {
+        "status": "success",
+        "message": "Profile picture updated successfully.",
+        "profile_picture": relative_path,
+        "user": updated
+    }
 
 @app.post("/api/auth/logout")
 def logout(authorization: str = Header(default="")):
@@ -1206,7 +1434,10 @@ def list_roles(authorization: str = Header(default="")):
         ],
     }
 
-
+class ActivityLogRequest(BaseModel):
+    action: str = Field(min_length=1, max_length=100)
+    details: str = Field(default="", max_length=2000)
+    
 class RoleRequest(BaseModel):
     role: str = Field(min_length=1, max_length=40)
 
@@ -1274,7 +1505,51 @@ def admin_list_users(authorization: str = Header(default="")):
         "data": users
     }
 
+@app.post("/api/activity")
+def create_activity_log(
+    payload: ActivityLogRequest,
+    authorization: str = Header(default="")
+):
+    user = _require_user(authorization)
 
+    action = payload.action.strip()
+
+    if not action:
+        raise HTTPException(
+            status_code=400,
+            detail="Activity action cannot be empty."
+        )
+
+    activity_id = save_activity_log(
+        user_id=user["id"],
+        user_name=user["full_name"],
+        user_role=user["role"],
+        action=action,
+        details=payload.details.strip()
+    )
+
+    return {
+        "status": "success",
+        "message": "Activity recorded.",
+        "id": activity_id
+    }
+
+
+@app.get("/api/admin/activity")
+def admin_list_activity_logs(
+    authorization: str = Header(default=""),
+    limit: int = Query(default=200, ge=1, le=500)
+):
+    _require_admin(authorization)
+
+    activities = get_all_activity_logs(limit)
+
+    return {
+        "status": "success",
+        "count": len(activities),
+        "data": activities
+    }
+    
 @app.get("/")
 def root():
     """Ang web frontend naa na sa frontend/ (Flutter app). API ra ang giserve niini."""

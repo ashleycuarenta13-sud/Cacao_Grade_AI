@@ -319,6 +319,29 @@ def init_db():
         ON analysis_drafts (expires_at)
     """)
 
+        # Central activity logs for all authenticated users.
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS activity_logs (
+            id BIGSERIAL PRIMARY KEY,
+            user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+            user_name TEXT NOT NULL,
+            user_role TEXT NOT NULL,
+            action TEXT NOT NULL,
+            details TEXT DEFAULT '',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+
+    cursor.execute("""
+        CREATE INDEX IF NOT EXISTS idx_activity_logs_created_at
+        ON activity_logs (created_at DESC)
+    """)
+
+    cursor.execute("""
+        CREATE INDEX IF NOT EXISTS idx_activity_logs_user
+        ON activity_logs (user_id)
+    """)
+    
     conn.commit()
 
     cursor.close()
@@ -967,6 +990,81 @@ def get_roles() -> list[dict]:
     conn.close()
 
     return rows
+
+def save_activity_log(user_id, user_name, user_role, action, details=""):
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    try:
+        cursor.execute("""
+            INSERT INTO activity_logs (
+                user_id,
+                user_name,
+                user_role,
+                action,
+                details
+            )
+            VALUES (%s, %s, %s, %s, %s)
+            RETURNING id
+        """, (
+            user_id,
+            user_name,
+            user_role,
+            action,
+            details
+        ))
+
+        activity_id = cursor.fetchone()[0]
+        conn.commit()
+
+        return activity_id
+
+    except Exception:
+        conn.rollback()
+        raise
+
+    finally:
+        cursor.close()
+        conn.close()
+
+
+def get_all_activity_logs(limit=200):
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    try:
+        cursor.execute("""
+            SELECT
+                id,
+                user_id,
+                user_name,
+                user_role,
+                action,
+                details,
+                created_at
+            FROM activity_logs
+            ORDER BY created_at DESC, id DESC
+            LIMIT %s
+        """, (limit,))
+
+        rows = cursor.fetchall()
+
+        return [
+            {
+                "id": row[0],
+                "user_id": row[1],
+                "user_name": row[2],
+                "user_role": row[3],
+                "action": row[4],
+                "details": row[5] or "",
+                "created_at": row[6].isoformat() if row[6] else None,
+            }
+            for row in rows
+        ]
+
+    finally:
+        cursor.close()
+        conn.close()
 
 
 if __name__ == "__main__":

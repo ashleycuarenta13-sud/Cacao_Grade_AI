@@ -261,6 +261,7 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
 
   @override
   Widget build(BuildContext context) {
+    final currentUser = ref.watch(authProvider);
     final wide = MediaQuery.of(context).size.width >= 960;
     final p = Pal.of(context);
     final dark = p.dark;
@@ -268,7 +269,16 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
     final pageTitle = widget.titles.isEmpty
         ? widget.breadcrumb
         : widget.titles[_index.clamp(0, widget.titles.length - 1)];
+    final picturePath = currentUser?.profilePicture;
 
+    final pictureUrl = picturePath == null || picturePath.isEmpty
+        ? null
+        : picturePath.startsWith('http://') ||
+              picturePath.startsWith('https://')
+        ? picturePath
+        : Uri.parse(CacaoApi.client.options.baseUrl)
+              .resolve(picturePath)
+              .toString();
     final main = Container(
       decoration: BoxDecoration(
         color: p.background,
@@ -331,7 +341,12 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
                 CircleAvatar(
                   radius: 18,
                   backgroundColor: AppColors.violet,
-                  child: Icon(widget.userIcon, size: 18, color: Colors.white),
+                  backgroundImage: pictureUrl != null
+                      ? NetworkImage(pictureUrl)
+                      : null,
+                  child: pictureUrl == null
+                      ? Icon(widget.userIcon, size: 18, color: Colors.white)
+                      : null,
                 ),
 
                 if (MediaQuery.of(context).size.width >= 600) ...[
@@ -341,7 +356,7 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        widget.userName,
+                        currentUser?.name ?? widget.userName,
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w800,
