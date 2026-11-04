@@ -1,9 +1,14 @@
-# CacaoGrade AI - CNN inference service (the document's /ml-service)
-#
-# Pinned to the versions verified in cnn_service/.venv so a container rebuild
-# resolves the same tree as a teammate's machine.
+# CacaoGrade AI - CNN inference and training dependencies
+
 fastapi==0.143.1
 uvicorn==0.54.0
 python-multipart==0.0.32
 pillow==12.3.0
 numpy==2.5.4
+
+# Model training
+torch==2.14.1
+torchvision==0.29.1
+
+# ONNX inference and export
+onnxruntime==1.31.0
