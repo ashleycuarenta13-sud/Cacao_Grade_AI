@@ -50,6 +50,7 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  flutter_launcher_icons: ^0.14.4
 
   # package:http is a test-only seam: the fake adapter in test/ speaks
   # package:http request/response objects so its handlers read the same way
@@ -102,3 +103,11 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "assets/images/cacaograde_app_icon.png"
+  adaptive_icon_background: "#2B130B"
+  adaptive_icon_foreground: "assets/images/cacaograde_app_icon.png"
+  

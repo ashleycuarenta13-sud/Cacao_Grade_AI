@@ -2,24 +2,28 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
-/// Dark frosted-glass dialog shell: dimmed backdrop, brown glass panel,
-/// thin light border, and a close button pinned to the corner.
 class ModalFrame extends StatelessWidget {
-  const ModalFrame({super.key, required this.child, this.maxWidth = 520});
+  const ModalFrame({super.key, required this.child, this.maxWidth = 920});
 
   final Widget child;
   final double maxWidth;
 
   @override
   Widget build(BuildContext context) {
-    final h = MediaQuery.of(context).size.height;
+    final size = MediaQuery.of(context).size;
     const radius = BorderRadius.all(Radius.circular(25));
 
     return Dialog(
       backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
+      insetPadding: EdgeInsets.symmetric(
+        horizontal: size.width < 600 ? 12 : 28,
+        vertical: 16,
+      ),
       child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: maxWidth, maxHeight: h * .9),
+        constraints: BoxConstraints(
+          maxWidth: maxWidth,
+          maxHeight: size.height * .92,
+        ),
         child: ClipRRect(
           borderRadius: radius,
           child: BackdropFilter(
@@ -28,14 +32,14 @@ class ModalFrame extends StatelessWidget {
               decoration: BoxDecoration(
                 borderRadius: radius,
                 gradient: const LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Color(0xE633150C), Color(0xE61D0E09)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Color(0xEE3B1B12), Color(0xEE1D0E09)],
                 ),
-                border: Border.all(color: const Color(0x2EFFFFFF)),
+                border: Border.all(color: const Color(0x35FFFFFF)),
                 boxShadow: const [
                   BoxShadow(
-                    color: Color(0x8C000000),
+                    color: Color(0x99000000),
                     blurRadius: 60,
                     offset: Offset(0, 24),
                   ),
@@ -51,8 +55,9 @@ class ModalFrame extends StatelessWidget {
                       onPressed: () => Navigator.of(context).maybePop(),
                       icon: const Icon(Icons.close, size: 20),
                       style: IconButton.styleFrom(
-                        backgroundColor: const Color(0x1FFFFFFF),
+                        backgroundColor: const Color(0x26FFFFFF),
                         foregroundColor: Colors.white,
+                        fixedSize: const Size(44, 44),
                       ),
                     ),
                   ),

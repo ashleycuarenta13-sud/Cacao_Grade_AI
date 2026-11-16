@@ -132,11 +132,22 @@ class _LandingPageState extends ConsumerState<LandingPage> {
     builder: (_) => const AuthDialog(),
   );
 
-  void _openAnalysis() => showDialog(
-    context: context,
-    barrierColor: _C.barrier,
-    builder: (_) => const AnalysisDialog(),
-  );
+  void _openAnalysis() {
+    final user = ref.read(authProvider);
+
+    // If the user is not logged in, require authentication first.
+    if (user == null) {
+      _openAuth();
+      return;
+    }
+
+    // Only logged-in users can access sample analysis.
+    showDialog(
+      context: context,
+      barrierColor: _C.barrier,
+      builder: (_) => const AnalysisDialog(),
+    );
+  }
 
   void _openDevs() => showDialog(
     context: context,
@@ -267,32 +278,20 @@ class _LandingPageState extends ConsumerState<LandingPage> {
           }),
           const SizedBox(height: 16),
           if (session == null)
-            _primaryBtn(
-              'Login',
-              () {
-                Navigator.of(context).pop();
-                _openAuth();
-              },
-              full: true,
-            )
+            _primaryBtn('Login', () {
+              Navigator.of(context).pop();
+              _openAuth();
+            }, full: true)
           else ...[
-            _primaryBtn(
-              'Dashboard',
-              () {
-                Navigator.of(context).pop();
-                _openDashboard(session);
-              },
-              full: true,
-            ),
+            _primaryBtn('Dashboard', () {
+              Navigator.of(context).pop();
+              _openDashboard(session);
+            }, full: true),
             const SizedBox(height: 10),
-            _outlineBtn(
-              'Log out',
-              () {
-                Navigator.of(context).pop();
-                _logout();
-              },
-              full: true,
-            ),
+            _outlineBtn('Log out', () {
+              Navigator.of(context).pop();
+              _logout();
+            }, full: true),
           ],
         ],
       ),
@@ -499,10 +498,7 @@ class _LandingPageState extends ConsumerState<LandingPage> {
                   ],
                 ),
               ),
-              if (wide) ...[
-                const SizedBox(width: 24),
-                _scanChip(),
-              ],
+              if (wide) ...[const SizedBox(width: 24), _scanChip()],
             ],
           ),
           SizedBox(height: wide ? 70 : 40),
@@ -674,7 +670,12 @@ class _LandingPageState extends ConsumerState<LandingPage> {
       children: [
         ClipRRect(
           borderRadius: BorderRadius.circular(16),
-          child: Image.asset(s.image, width: 112, height: 92, fit: BoxFit.cover),
+          child: Image.asset(
+            s.image,
+            width: 112,
+            height: 92,
+            fit: BoxFit.cover,
+          ),
         ),
         const SizedBox(height: 20),
         Text(s.title, style: _display(21, height: 1.2)),
@@ -762,9 +763,7 @@ class _LandingPageState extends ConsumerState<LandingPage> {
     width: 70,
     child: Row(
       children: [
-        Expanded(
-          child: Container(height: 1, color: const Color(0x99E6AD67)),
-        ),
+        Expanded(child: Container(height: 1, color: const Color(0x99E6AD67))),
         Text('›', style: _sans(24, color: _C.goldSoft, height: 1.6)),
       ],
     ),
