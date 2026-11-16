@@ -35,9 +35,10 @@ DEVICE = torch.device(
 
 MODEL_DIR.mkdir(parents=True, exist_ok=True)
 
-BEST_MODEL_PATH = MODEL_DIR / "cut_test_validator_best.pth"
-ONNX_PATH = MODEL_DIR / "cut_test_validator.onnx"
-METRICS_PATH = MODEL_DIR / "cut_test_validator_metrics.json"
+# Candidate model files - preserve original model
+BEST_MODEL_PATH = MODEL_DIR / "cut_test_validator_candidate.pth"
+ONNX_PATH = MODEL_DIR / "cut_test_validator_candidate.onnx"
+METRICS_PATH = MODEL_DIR / "cut_test_validator_candidate_metrics.json"
 
 
 # --------------------------------------------------
