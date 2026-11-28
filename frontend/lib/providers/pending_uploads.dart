@@ -29,6 +29,54 @@ import 'package:cacao/services/api_service.dart';
 import 'package:cacao/providers/state.dart';
 
 const String _storageKey = 'pending_uploads';
+const String _tokenKey = 'cacao_auth_token';
+
+/// Identity of the account that could replay a queued photo right now.
+@immutable
+class PendingUploadOwner {
+  const PendingUploadOwner({this.userId, this.tokenKey});
+
+  final String? userId;
+  final String? tokenKey;
+}
+
+/// A one-way identifier for the current session. The queue never stores the
+/// bearer token itself; this fingerprint only has to differ between accounts
+/// on one device.
+String? _fingerprint(String? token) {
+  final value = token?.trim();
+  if (value == null || value.isEmpty) return null;
+
+  var hash = 0x811c9dc5;
+  for (final unit in value.codeUnits) {
+    hash ^= unit;
+    hash = (hash * 0x01000193) & 0xffffffff;
+  }
+  return hash.toRadixString(16).padLeft(8, '0');
+}
+
+final pendingUploadOwnerProvider = Provider<PendingUploadOwner>((ref) {
+  final prefs = ref.watch(prefsProvider);
+  final user = ref.watch(authProvider);
+  return PendingUploadOwner(
+    userId: user?.id,
+    tokenKey: _fingerprint(prefs.getString(_tokenKey)),
+  );
+});
+
+/// Whether [item] may be retried under [owner].
+///
+/// Existing queued items written before owner binding was added have neither
+/// field; those are only replayed when a session is present.
+bool pendingUploadBelongsToOwner(PendingUpload item, PendingUploadOwner owner) {
+  if (item.ownerKey != null && item.ownerKey!.isNotEmpty) {
+    return owner.tokenKey != null && item.ownerKey == owner.tokenKey;
+  }
+  if (item.ownerId != null) {
+    return owner.userId != null && item.ownerId == owner.userId;
+  }
+  return owner.userId != null;
+}
 
 /// One cut-test photo waiting to be classified.
 @immutable
@@ -36,10 +84,11 @@ class PendingUpload {
   const PendingUpload({
     required this.id,
     required this.batchName,
-    required this.notes,
     required this.fileName,
     required this.imageBytes,
     required this.queuedAt,
+    this.ownerId,
+    this.ownerKey,
     this.attempts = 0,
     this.lastError,
     this.permanent = false,
@@ -48,10 +97,18 @@ class PendingUpload {
 
   final String id;
   final String batchName;
-  final String notes;
   final String fileName;
   final Uint8List imageBytes;
   final DateTime queuedAt;
+
+  /// Session that queued this photo. The backend still derives ownership from
+  /// the bearer token, but binding the queue here stops another account from
+  /// replaying it after a sign-out/sign-in on the same device.
+  final String? ownerId;
+
+  /// Short fingerprint of the bearer token at queue time. Kept alongside
+  /// [ownerId] so a queued photo is only replayed under the same session.
+  final String? ownerKey;
 
   /// How many times this photo has been replayed. Shown to the farmer so a
   /// stuck item does not look like it is being ignored.
@@ -77,10 +134,11 @@ class PendingUpload {
     return PendingUpload(
       id: id,
       batchName: batchName,
-      notes: notes,
       fileName: fileName,
       imageBytes: imageBytes,
       queuedAt: queuedAt,
+      ownerId: ownerId,
+      ownerKey: ownerKey,
       attempts: attempts ?? this.attempts,
       lastError: lastError ?? this.lastError,
       permanent: permanent ?? this.permanent,
@@ -89,25 +147,28 @@ class PendingUpload {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'batch_name': batchName,
-        'notes': notes,
-        'file_name': fileName,
-        'image': base64Encode(imageBytes),
-        'queued_at': queuedAt.toIso8601String(),
-        'attempts': attempts,
-        'last_error': lastError,
-        'permanent': permanent,
-      };
+    'id': id,
+    'batch_name': batchName,
+    'file_name': fileName,
+    'image': base64Encode(imageBytes),
+    'queued_at': queuedAt.toIso8601String(),
+    'owner_id': ownerId,
+    'owner_key': ownerKey,
+    'attempts': attempts,
+    'last_error': lastError,
+    'permanent': permanent,
+  };
 
   factory PendingUpload.fromJson(Map<String, dynamic> json) {
     return PendingUpload(
       id: '${json['id']}',
       batchName: '${json['batch_name'] ?? ''}',
-      notes: '${json['notes'] ?? ''}',
+      // Legacy queue entries may still contain note keys; they are ignored.
       fileName: '${json['file_name'] ?? 'cut-test.jpg'}',
       imageBytes: base64Decode('${json['image'] ?? ''}'),
       queuedAt: DateTime.tryParse('${json['queued_at']}') ?? DateTime.now(),
+      ownerId: json['owner_id']?.toString(),
+      ownerKey: json['owner_key'] as String?,
       attempts: (json['attempts'] as num?)?.toInt() ?? 0,
       lastError: json['last_error'] as String?,
       permanent: json['permanent'] == true,
@@ -170,8 +231,7 @@ class PendingUploadsNotifier extends Notifier<List<PendingUpload>> {
       for (final item in decoded) {
         if (item is! Map) continue;
         try {
-          restored
-              .add(PendingUpload.fromJson(Map<String, dynamic>.from(item)));
+          restored.add(PendingUpload.fromJson(Map<String, dynamic>.from(item)));
         } catch (_) {
           // One unreadable entry must not stop the rest from coming back.
         }
@@ -216,19 +276,20 @@ class PendingUploadsNotifier extends Notifier<List<PendingUpload>> {
     required Uint8List imageBytes,
     required String fileName,
     required String batchName,
-    required String notes,
     String? reason,
   }) async {
     await ready();
+    final owner = ref.read(pendingUploadOwnerProvider);
 
     state = [
       PendingUpload(
         id: DateTime.now().microsecondsSinceEpoch.toString(),
         batchName: batchName,
-        notes: notes,
         fileName: fileName,
         imageBytes: imageBytes,
         queuedAt: DateTime.now(),
+        ownerId: owner.userId,
+        ownerKey: owner.tokenKey,
         lastError: reason,
       ),
       ...state,
@@ -258,12 +319,22 @@ class PendingUploadsNotifier extends Notifier<List<PendingUpload>> {
           continue;
         }
 
+        // The backend would save this photo under whoever is signed in now.
+        // Keep foreign items untouched so farmer A's photo can never become
+        // farmer B's batch on a shared device.
+        if (!pendingUploadBelongsToOwner(
+          item,
+          ref.read(pendingUploadOwnerProvider),
+        )) {
+          remaining.add(item);
+          continue;
+        }
+
         try {
           await CacaoApi.classify(
             bytes: item.imageBytes,
             fileName: item.fileName,
             batchName: item.batchName,
-            notes: item.notes,
           );
           submitted += 1;
           changed = true;
@@ -271,11 +342,13 @@ class PendingUploadsNotifier extends Notifier<List<PendingUpload>> {
           // Written back even when every item fails, so the attempt counter
           // and the reason the farmer sees keep moving instead of freezing at
           // their first value.
-          remaining.add(item.copyWith(
-            attempts: item.attempts + 1,
-            lastError: error.message,
-            permanent: !isRetryable(error),
-          ));
+          remaining.add(
+            item.copyWith(
+              attempts: item.attempts + 1,
+              lastError: error.message,
+              permanent: !isRetryable(error),
+            ),
+          );
           changed = true;
         }
       }
@@ -300,7 +373,10 @@ class PendingUploadsNotifier extends Notifier<List<PendingUpload>> {
   /// disappears without the farmer deciding it should.
   Future<void> discard(String id) async {
     await ready();
-    state = [for (final item in state) if (item.id != id) item];
+    state = [
+      for (final item in state)
+        if (item.id != id) item,
+    ];
     await _persist();
   }
 
@@ -313,7 +389,8 @@ class PendingUploadsNotifier extends Notifier<List<PendingUpload>> {
 
 final pendingUploadsProvider =
     NotifierProvider<PendingUploadsNotifier, List<PendingUpload>>(
-        PendingUploadsNotifier.new);
+      PendingUploadsNotifier.new,
+    );
 
 /// How many queued photos are still waiting on the network, for the badge on
 /// the upload screen. Rejected items are excluded — those need a decision

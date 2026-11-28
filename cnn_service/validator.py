@@ -9,7 +9,7 @@ import onnxruntime as ort
 from PIL import Image
 
 
-MODEL_PATH = Path(__file__).resolve().parent / "model" / "cut_test_validator.onnx"
+MODEL_PATH = Path(__file__).resolve().parent / "model" / "cut_test_validator_candidate.onnx"
 
 IMAGE_SIZE = 224
 CLASS_NAMES = ["invalid_image", "valid_cut_test"]
@@ -19,7 +19,6 @@ MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
 STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 
 _model = None
-
 
 def load_model():
     """Load the validator ONNX model once."""
@@ -31,8 +30,14 @@ def load_model():
                 f"Validator model not found: {MODEL_PATH}"
             )
 
+        session_options = ort.SessionOptions()
+        session_options.intra_op_num_threads = 1
+        session_options.inter_op_num_threads = 1
+        session_options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+
         _model = ort.InferenceSession(
             str(MODEL_PATH),
+            sess_options=session_options,
             providers=["CPUExecutionProvider"],
         )
 
@@ -47,7 +52,6 @@ def load_model():
             raise ValueError("Unexpected validator output configuration.")
 
     return _model
-
 
 def preprocess_image(image_bytes: bytes) -> np.ndarray:
     """Prepare an uploaded image using the training normalization."""

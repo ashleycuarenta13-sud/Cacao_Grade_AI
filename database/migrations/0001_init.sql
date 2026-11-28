@@ -82,11 +82,16 @@ CREATE TABLE IF NOT EXISTS sessions (
 CREATE TABLE IF NOT EXISTS batches (
     id         SERIAL PRIMARY KEY,
     farmer_id  INTEGER REFERENCES users(id) ON DELETE CASCADE,
-    name       TEXT NOT NULL,
-    notes      TEXT    DEFAULT '',
-    status     TEXT    DEFAULT 'Pending' NOT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    name           TEXT NOT NULL,
+    notes          TEXT    DEFAULT '',
+    quality_notes  TEXT    DEFAULT '',
+    status         TEXT    DEFAULT 'Pending' NOT NULL,
+    created_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Existing installations may already have the batches table without the
+-- farmer quality-observation column; add it idempotently.
+ALTER TABLE batches ADD COLUMN IF NOT EXISTS quality_notes TEXT DEFAULT '';
 
 -- ------------------------------------------ classification_records
 -- `batch_id` is nullable on purpose: a photo may be classified before anyone

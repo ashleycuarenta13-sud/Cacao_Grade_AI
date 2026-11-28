@@ -24,7 +24,7 @@ library;
 /// use a real certificate for anything public.
 const String kApiBaseUrl = String.fromEnvironment(
   'CACAO_API',
-  defaultValue: 'https://debian-post-everyone-wishes.trycloudflare.com',
+  defaultValue: 'http://127.0.0.1:8000',
 );
 
 /// The bound Activity 3, Part C states for the upload screen:

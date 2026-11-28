@@ -24,11 +24,11 @@ MODEL_DIR = Path(__file__).resolve().parent / "model"
 
 # Load the newly trained v3 model first.
 MODEL_FILES = (
+    "cacao_model.onnx",
     "cacao_model_v3_candidate.onnx",
     "cacao_model_v2.onnx",
     "cacao_model.keras",
     "cacao_model.h5",
-    "cacao_model.onnx",
 )
 
 IMAGE_SIZE = 224
@@ -67,8 +67,14 @@ def _try_load() -> None:
             if path.suffix == ".onnx":
                 import onnxruntime as ort
 
+                session_options = ort.SessionOptions()
+                session_options.intra_op_num_threads = 1
+                session_options.inter_op_num_threads = 1
+                session_options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+
                 _model = ort.InferenceSession(
                     str(path),
+                    sess_options=session_options,
                     providers=["CPUExecutionProvider"],
                 )
             else:

@@ -1,0 +1,31 @@
+{
+    "accuracy": 1.0,
+    "confusion_matrix": [
+        [
+            65,
+            0
+        ],
+        [
+            0,
+            21
+        ]
+    ],
+    "classes": {
+        "invalid_image": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1_score": 1.0
+        },
+        "valid_cut_test": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1_score": 1.0
+        }
+    },
+    "test_loss": 0.0006,
+    "test_accuracy": 1.0,
+    "class_names": [
+        "invalid_image",
+        "valid_cut_test"
+    ]
+}

@@ -6,6 +6,9 @@ import 'package:cacao/models/models.dart';
 import 'package:cacao/providers/pending_uploads.dart';
 import 'package:cacao/providers/state.dart';
 import 'package:cacao/app.dart';
+import 'package:cacao/screens/admin/admin_dashboard.dart';
+import 'package:cacao/theme.dart';
+import 'package:cacao/widgets/dashboard_shell.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -36,6 +39,9 @@ const Map<String, dynamic> _batchJson = {
   'user_id': 1,
   'name': 'North Plot Batch',
   'notes': 'Harvested from the north plot.',
+  'batch_notes': 'North plot batch notes: dried for two days.',
+  'latest_quality_notes': 'North plot cut test has an even brown crumb.',
+  'latest_recommendation': 'North plot beans meet the quality target.',
   'status': 'Classified',
   'created_at': '2026-10-14T09:00:00',
   'farmer': 'Rico Respecia',
@@ -52,6 +58,9 @@ const Map<String, dynamic> _riskyBatchJson = {
   'user_id': 1,
   'name': 'South Plot Batch',
   'notes': 'Late harvest.',
+  'batch_notes': 'South plot batch notes: late harvest.',
+  'latest_quality_notes': 'South plot cut test is uneven.',
+  'latest_recommendation': 'South plot beans need closer review.',
   'status': 'Classified',
   'created_at': '2026-10-13T09:00:00',
   'farmer': 'Ashley Cuarenta',
@@ -62,42 +71,32 @@ const Map<String, dynamic> _riskyBatchJson = {
   'latest_filename': 'cut-test-002.jpg',
 };
 
+const Map<String, dynamic> _pendingBatchJson = {
+  'id': 9,
+  'name': 'Pending North Plot Batch',
+  'status': 'Pending',
+  'created_at': '2026-11-27T09:00:00',
+  'farmer': 'Rico Respecia',
+  'record_count': 0,
+};
+
 /// The five actors Activity 2, Part A, lists, as `GET /api/roles` returns them.
 const List<Map<String, dynamic>> _rolesJson = [
   {'name': 'farmer', 'description': 'Uploads cut-test photos for grading.'},
   {
     'name': 'staff',
-    'description': 'Cooperative staff who reviews and standardizes batches.'
+    'description': 'Cooperative staff who reviews and standardizes batches.',
   },
   {'name': 'buyer', 'description': 'Checks quality history before purchasing.'},
   {
     'name': 'extension_worker',
-    'description': 'Agricultural extension worker monitoring multiple farmer accounts.'
+    'description':
+        'Agricultural extension worker monitoring multiple farmer accounts.',
   },
   {'name': 'admin', 'description': 'Manages users and settings.'},
 ];
 
-const Map<String, dynamic> _buyerJson = {
-  'id': 9,
-  'full_name': 'Princess Castillo',
-  'email': 'princess@example.com',
-  'role': 'buyer',
-};
-
-const Map<String, dynamic> _workerJson = {
-  'id': 10,
-  'full_name': 'Extension Worker',
-  'email': 'worker@example.com',
-  'role': 'extension_worker',
-};
-
-const List<String> _roleSlugs = [
-  'farmer',
-  'staff',
-  'buyer',
-  'extension_worker',
-  'admin',
-];
+const List<String> _roleSlugs = ['farmer', 'admin'];
 
 /// Stands in for the FastAPI backend so the widget tests never hit the network.
 Dio buildMockClient({
@@ -105,6 +104,7 @@ Dio buildMockClient({
   bool failLogin = false,
   List<Map<String, dynamic>>? users,
   List<Map<String, dynamic>> batches = const [_batchJson, _riskyBatchJson],
+  List<Map<String, dynamic>> activityRows = const [],
 
   /// When set, `POST /api/classify` answers with this status instead of
   /// succeeding — used to drive the offline/pending-queue tests from
@@ -114,73 +114,196 @@ Dio buildMockClient({
   /// Collects one entry per classify attempt, so a test can prove the queue
   /// really did replay the photo.
   List<int>? classifyCalls,
+
+  /// Captures the two unauthenticated password-reset requests.
+  List<Map<String, dynamic>>? resetCalls,
+
+  /// Captures each batch asked for by `GET /api/batches/{id}`.
+  List<String>? batchDetailCalls,
+
+  /// Forces a generic error response from either reset endpoint.
+  int resetStatus = 200,
 }) {
   return fakeBackend((request) async {
     const headers = {'content-type': 'application/json'};
 
     // PATCH /api/admin/users/{id} - role assignment, admins only.
-    final roleChange =
-        RegExp(r'^/api/admin/users/(\d+)$').firstMatch(request.url.path);
+    final roleChange = RegExp(r'^/api/admin/users/(\d+)$')
+        .firstMatch(request.url.path);
     if (request.method == 'PATCH' && roleChange != null) {
       final body = jsonDecode(request.body) as Map<String, dynamic>;
       final slug = '${body['role'] ?? ''}';
       if (!_roleSlugs.contains(slug)) {
-        return http.Response(jsonEncode({'detail': 'Unknown role.'}), 400,
-            headers: headers);
+        return http.Response(
+          jsonEncode({'detail': 'Unknown role.'}),
+          400,
+          headers: headers,
+        );
       }
       return http.Response(
-          jsonEncode({
-            'status': 'success',
-            'user': {
-              'id': int.parse(roleChange.group(1)!),
-              'full_name': 'Updated Account',
-              'email': 'updated@example.com',
-              'role': slug,
-            },
-          }),
-          200,
-          headers: headers);
+        jsonEncode({
+          'status': 'success',
+          'user': {
+            'id': int.parse(roleChange.group(1)!),
+            'full_name': 'Updated Account',
+            'email': 'updated@example.com',
+            'role': slug,
+          },
+        }),
+        200,
+        headers: headers,
+      );
+    }
+
+    // GET /api/batches/{id} - saved photo and validation for one batch only.
+    final detailMatch = RegExp(r'^/api/batches/(\d+)$')
+        .firstMatch(request.url.path);
+    if (request.method == 'GET' && detailMatch != null) {
+      final requestedId = int.parse(detailMatch.group(1)!);
+      batchDetailCalls?.add('$requestedId');
+      Map<String, dynamic>? row;
+      for (final batch in batches) {
+        if ('${batch['id']}' == '$requestedId') {
+          row = batch;
+          break;
+        }
+      }
+      if (row == null) {
+        return http.Response(
+          jsonEncode({'detail': 'Batch not found.'}),
+          404,
+          headers: headers,
+        );
+      }
+      final detail = Map<String, dynamic>.from(row);
+      detail['records'] = [
+        {
+          'id': 900 + requestedId,
+          'image_url': '/uploads/cut-test-$requestedId.jpg',
+          'quality_notes': row['latest_quality_notes'] ?? '',
+          'recommendation': row['latest_recommendation'] ?? '',
+          'validation': {
+            'valid': true,
+            'detail': 'Cut-test image accepted for batch $requestedId.',
+          },
+          'created_at': row['last_classification_at'] ?? row['created_at'],
+        },
+      ];
+      return http.Response(
+        jsonEncode({'status': 'success', 'batch': detail}),
+        200,
+        headers: headers,
+      );
     }
 
     switch (request.url.path) {
       case '/api/auth/login':
         if (failLogin) {
           return http.Response(
-              jsonEncode({'detail': 'Incorrect email or password.'}), 401,
-              headers: headers);
+            jsonEncode({'detail': 'Incorrect email or password.'}),
+            401,
+            headers: headers,
+          );
         }
         return http.Response(
-            jsonEncode({
-              'status': 'success',
-              'token': 'test-token',
-              'user': user ?? _farmerJson,
-            }),
-            200,
-            headers: headers);
+          jsonEncode({
+            'status': 'success',
+            'token': 'test-token',
+            'user': user ?? _farmerJson,
+          }),
+          200,
+          headers: headers,
+        );
 
       case '/api/auth/register':
         return http.Response(
-            jsonEncode({
-              'status': 'success',
-              'token': 'test-token',
-              'user': user ?? _farmerJson,
-            }),
-            200,
-            headers: headers);
+          jsonEncode({
+            'status': 'success',
+            'token': 'test-token',
+            'user': user ?? _farmerJson,
+          }),
+          200,
+          headers: headers,
+        );
 
       case '/api/auth/logout':
-        return http.Response(jsonEncode({'status': 'success'}), 200,
-            headers: headers);
+        return http.Response(
+          jsonEncode({'status': 'success'}),
+          200,
+          headers: headers,
+        );
+
+      case '/api/auth/forgot-password':
+        resetCalls?.add({
+          'path': request.url.path,
+          'body': jsonDecode(request.body),
+        });
+        if (resetStatus >= 400) {
+          return http.Response(
+            jsonEncode({
+              'detail': 'Too many requests. Please try again later.',
+            }),
+            resetStatus,
+            headers: headers,
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'status': 'success',
+            'message': 'If an account exists for that email, a reset link has been sent.',
+            // A decoy: public reset responses must never create a session.
+            'token': 'must-not-be-saved',
+          }),
+          200,
+          headers: headers,
+        );
+
+      case '/api/auth/reset-password':
+        resetCalls?.add({
+          'path': request.url.path,
+          'body': jsonDecode(request.body),
+        });
+        if (resetStatus >= 400) {
+          return http.Response(
+            jsonEncode({
+              'detail': 'This reset link is invalid or has expired.',
+            }),
+            resetStatus,
+            headers: headers,
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'status': 'success',
+            'message': 'Password updated successfully.',
+            // A decoy: public reset responses must never create a session.
+            'token': 'must-not-be-saved',
+          }),
+          200,
+          headers: headers,
+        );
 
       case '/api/admin/users':
         return http.Response(
-            jsonEncode({
-              'status': 'success',
-              'count': (users ?? [_adminJson, _farmerJson]).length,
-              'data': users ?? [_adminJson, _farmerJson],
-            }),
-            200,
-            headers: headers);
+          jsonEncode({
+            'status': 'success',
+            'count': (users ?? [_adminJson, _farmerJson]).length,
+            'data': users ?? [_adminJson, _farmerJson],
+          }),
+          200,
+          headers: headers,
+        );
+
+      case '/api/admin/activity':
+        return http.Response(
+          jsonEncode({
+            'status': 'success',
+            'count': activityRows.length,
+            'data': activityRows,
+          }),
+          200,
+          headers: headers,
+        );
 
       // Part D: the backend stores the photo, runs the CNN, writes the
       // quality note/recommendation, and answers with that payload.
@@ -190,96 +313,119 @@ Dio buildMockClient({
           final detail = classifyStatus == 400
               ? 'CNN service could not read the image.'
               : 'CNN service is unavailable.';
-          return http.Response(jsonEncode({'detail': detail}), classifyStatus,
-              headers: headers);
+          return http.Response(
+            jsonEncode({'detail': detail}),
+            classifyStatus,
+            headers: headers,
+          );
         }
         return http.Response(
-            jsonEncode({
-              'status': 'success',
-              'id': 42,
-              'predicted_class': 'well_fermented',
-              'confidence': 0.87,
-              'quality_notes': 'Cut surface is an even rich brown.',
-              'recommendation': 'Well-fermented cacao bean.',
-              'image_url': '/uploads/abc123.jpg',
-              'engine': 'heuristic',
-            }),
-            200,
-            headers: headers);
+          jsonEncode({
+            'status': 'success',
+            'id': 42,
+            'predicted_class': 'well_fermented',
+            'confidence': 0.87,
+            'quality_notes': 'Cut surface is an even rich brown.',
+            'recommendation': 'Well-fermented cacao bean.',
+            'image_url': '/uploads/abc123.jpg',
+            'engine': 'heuristic',
+          }),
+          200,
+          headers: headers,
+        );
 
       case '/api/history':
         return http.Response(
-            jsonEncode({
-              'status': 'success',
-              'count': 0,
-              'scope': 'own',
-              'data': [],
-            }),
-            200,
-            headers: headers);
+          jsonEncode({
+            'status': 'success',
+            'count': 0,
+            'scope': 'own',
+            'data': [],
+          }),
+          200,
+          headers: headers,
+        );
 
       case '/api/roles':
         return http.Response(
-            jsonEncode({
-              'status': 'success',
-              'count': _rolesJson.length,
-              'data': _rolesJson,
-            }),
-            200,
-            headers: headers);
+          jsonEncode({
+            'status': 'success',
+            'count': _rolesJson.length,
+            'data': _rolesJson,
+          }),
+          200,
+          headers: headers,
+        );
 
       case '/api/batches':
         return http.Response(
-            jsonEncode({
-              'status': 'success',
-              'count': batches.length,
-              'scope': 'own',
-              'data': batches,
-            }),
-            200,
-            headers: headers);
+          jsonEncode({
+            'status': 'success',
+            'count': batches.length,
+            'scope': 'own',
+            'data': batches,
+          }),
+          200,
+          headers: headers,
+        );
 
       case '/api/trends':
         return http.Response(
-            jsonEncode({
-              'status': 'success',
-              'scope': 'own',
-              'total_records': 3,
-              'total_batches': 1,
-              'average_confidence': 0.812,
-              'stages': [
-                {'stage': 'unfermented', 'count': 0, 'average_confidence': 0.0},
-                {
-                  'stage': 'partially_fermented',
-                  'count': 1,
-                  'average_confidence': 0.75
-                },
-                {'stage': 'well_fermented', 'count': 2, 'average_confidence': 0.84},
-                {'stage': 'over_fermented', 'count': 0, 'average_confidence': 0.0},
-              ],
-              'daily': [
-                {'day': '2026-10-14', 'count': 3},
-              ],
-            }),
-            200,
-            headers: headers);
+          jsonEncode({
+            'status': 'success',
+            'scope': 'own',
+            'total_records': 3,
+            'total_batches': 1,
+            'average_confidence': 0.812,
+            'stages': [
+              {'stage': 'unfermented', 'count': 0, 'average_confidence': 0.0},
+              {
+                'stage': 'partially_fermented',
+                'count': 1,
+                'average_confidence': 0.75,
+              },
+              {
+                'stage': 'well_fermented',
+                'count': 2,
+                'average_confidence': 0.84,
+              },
+              {
+                'stage': 'over_fermented',
+                'count': 0,
+                'average_confidence': 0.0,
+              },
+            ],
+            'daily': [
+              {'day': '2026-10-14', 'count': 3},
+            ],
+          }),
+          200,
+          headers: headers,
+        );
 
       default:
-        return http.Response(jsonEncode({'detail': 'Not found.'}), 404,
-            headers: headers);
+        return http.Response(
+          jsonEncode({'detail': 'Not found.'}),
+          404,
+          headers: headers,
+        );
     }
   });
 }
 
-Future<void> pumpApp(WidgetTester tester,
-    {Map<String, String> seedPrefs = const {}}) async {
+Future<void> pumpApp(
+  WidgetTester tester, {
+  Map<String, String> seedPrefs = const {},
+}) async {
   SharedPreferences.setMockInitialValues(seedPrefs);
   final prefs = await SharedPreferences.getInstance();
 
-  await tester.pumpWidget(ProviderScope(
-    overrides: [prefsProvider.overrideWithValue(prefs)],
-    child: const CacaoGradeApp(),
-  ));
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [prefsProvider.overrideWithValue(prefs)],
+      child: const CacaoGradeApp(),
+    ),
+  );
   await tester.pumpAndSettle();
 }
 
@@ -288,7 +434,7 @@ Future<void> fillAndSubmitLogin(
   String email = 'rico@example.com',
   String password = 'password123',
 }) async {
-  await tester.tap(find.widgetWithText(FilledButton, 'Login'));
+  await tester.tap(find.text('Login').first);
   await tester.pumpAndSettle();
 
   final fields = find.byType(TextField);
@@ -308,6 +454,14 @@ void main() {
     addTearDown(tester.view.reset);
   }
 
+  // The classification dialog uses SelectableText for long saved AI notes,
+  // while labels and short values remain plain Text widgets.
+  Finder exactText(String value) => find.byWidgetPredicate(
+    (widget) =>
+        (widget is Text && widget.data == value) ||
+        (widget is SelectableText && widget.data == value),
+  );
+
   setUp(() {
     CacaoApi.client = buildMockClient();
   });
@@ -318,95 +472,17 @@ void main() {
 
     await fillAndSubmitLogin(tester);
 
-    expect(find.text('Farmer Dashboard'), findsOneWidget);
+    expect(find.text('Dashboard'), findsWidgets);
     expect(find.text('Classify Beans'), findsWidgets);
     expect(find.text('Batch History'), findsWidgets);
 
     // Farmer must not see the admin workspace.
-    expect(find.text('User Management'), findsNothing);
+    expect(find.text('User Administration'), findsNothing);
   });
 
-  testWidgets('a buyer login opens the read-only buyer portal', (tester) async {
-    CacaoApi.client = buildMockClient(user: _buyerJson);
-    useWideScreen(tester);
-    await pumpApp(tester);
-
-    await fillAndSubmitLogin(tester, email: 'princess@example.com');
-
-    // Activity 2, Part A: "Buyer (checks quality history)".
-    expect(find.text('Buyer Dashboard'), findsOneWidget);
-    expect(find.text('Quality History'), findsWidgets);
-    expect(find.text('Farmer Directory'), findsWidgets);
-
-    // A buyer never grades cacao, so the upload screen is not offered.
-    expect(find.text('Classify Beans'), findsNothing);
-    expect(find.text('User Management'), findsNothing);
-  });
-
-  testWidgets('the buyer portal flags a batch for a closer look',
-      (tester) async {
-    CacaoApi.client = buildMockClient(user: _buyerJson);
-    useWideScreen(tester);
-    await pumpApp(tester);
-
-    await fillAndSubmitLogin(tester, email: 'princess@example.com');
-    await tester.pumpAndSettle();
-
-    expect(find.text('Batches Worth a Closer Look'), findsOneWidget);
-    // The over-fermented fixture batch and its grade.
-    expect(find.text('South Plot Batch'), findsWidgets);
-    expect(find.text('Over-Fermented'), findsWidgets);
-
-    // The supplier is what a buyer actually cares about, and the directory
-    // groups lots by the batch's owner.
-    await tester.tap(find.text('Farmer Directory').first);
-    await tester.pumpAndSettle();
-
-    expect(find.text('Ashley Cuarenta'), findsOneWidget);
-    expect(find.text('Rico Respecia'), findsOneWidget);
-  });
-
-  testWidgets('an extension worker login opens the multi-account portal',
-      (tester) async {
-    CacaoApi.client = buildMockClient(user: _workerJson);
-    useWideScreen(tester);
-    await pumpApp(tester);
-
-    await fillAndSubmitLogin(tester, email: 'worker@example.com');
-
-    // Activity 2, Part A: "Agricultural extension worker (monitors multiple
-    // farmer accounts)".
-    expect(find.text('Advisory Dashboard'), findsOneWidget);
-    expect(find.text('Farmer Accounts'), findsWidgets);
-
-    // Also read-only, and it must not reach the admin console either.
-    expect(find.text('Classify Beans'), findsNothing);
-    expect(find.text('User Management'), findsNothing);
-  });
-
-  testWidgets('the extension worker overview groups batches by account',
-      (tester) async {
-    CacaoApi.client = buildMockClient(user: _workerJson);
-    useWideScreen(tester);
-    await pumpApp(tester);
-
-    await fillAndSubmitLogin(tester, email: 'worker@example.com');
-    await tester.pumpAndSettle();
-
-    expect(find.text('Accounts With No Cut Test Yet'), findsOneWidget);
-
-    // Two distinct suppliers appear across the two fixture batches, and the
-    // account view rolls each one up on its own card.
-    await tester.tap(find.text('Farmer Accounts').first);
-    await tester.pumpAndSettle();
-
-    expect(find.text('Ashley Cuarenta'), findsOneWidget);
-    expect(find.text('Rico Respecia'), findsOneWidget);
-    expect(find.text('Grading coverage'), findsWidgets);
-  });
-
-  testWidgets('a phone-width portal routes through the bottom navigation',
-      (tester) async {
+  testWidgets('a phone-width portal routes through the bottom navigation', (
+    tester,
+  ) async {
     // The landing page has its own phone layout, which is not what is under
     // test here, so sign in wide and then shrink the window. The shell reads
     // the width in build(), so it swaps the sidebar for the bottom bar.
@@ -423,25 +499,42 @@ void main() {
 
     // The sidebar is gone at this width; its entries moved into the bar.
     expect(find.text('Back to Home'), findsNothing);
-    expect(find.text('Dashboard'), findsOneWidget);
-    expect(find.text('Classify Beans'), findsOneWidget);
-    expect(find.text('Batch History'), findsOneWidget);
-    expect(find.text('My Profile'), findsOneWidget);
+    final nav = find.byType(NavigationBar);
+    expect(
+      find.descendant(of: nav, matching: exactText('Dashboard')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: nav, matching: exactText('Classify Beans')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: nav, matching: exactText('Batch History')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: nav, matching: exactText('My Profile')),
+      findsOneWidget,
+    );
 
     // A role never gains or loses a destination by rotating the device.
-    expect(find.text('User Management'), findsNothing);
+    expect(find.text('User Administration'), findsNothing);
 
-    await tester.tap(find.descendant(
+    await tester.tap(
+      find.descendant(
         of: find.byType(NavigationBar),
-        matching: find.byIcon(Icons.photo_camera_outlined)));
+        matching: find.byIcon(Icons.photo_camera_outlined),
+      ),
+    );
     await tester.pumpAndSettle();
 
     // The title appears in the top bar and again as the page heading.
-    expect(find.text('Classify Cacao Beans'), findsWidgets);
+    expect(find.text('Classify Beans'), findsWidgets);
   });
 
-  testWidgets('the bottom bar switches screens and tracks the selection',
-      (tester) async {
+  testWidgets('the bottom bar switches screens and tracks the selection', (
+    tester,
+  ) async {
     useWideScreen(tester);
     await pumpApp(tester);
     await fillAndSubmitLogin(tester);
@@ -450,26 +543,33 @@ void main() {
     await tester.pumpAndSettle();
 
     // The dashboard is the landing screen inside the portal.
-    expect(find.text('CACAO QUALITY MANAGEMENT'), findsOneWidget);
+    expect(find.textContaining('CACAO QUALITY MANAGEMENT'), findsOneWidget);
 
-    await tester.tap(find.descendant(
+    await tester.tap(
+      find.descendant(
         of: find.byType(NavigationBar),
-        matching: find.byIcon(Icons.inventory_2_outlined)));
+        matching: find.byIcon(Icons.inventory_2_outlined),
+      ),
+    );
     await tester.pumpAndSettle();
 
     // Batch History carries its own heading rather than the greeting.
-    expect(find.text('CACAO QUALITY MANAGEMENT'), findsNothing);
+    expect(find.textContaining('CACAO QUALITY MANAGEMENT'), findsNothing);
 
-    await tester.tap(find.descendant(
+    await tester.tap(
+      find.descendant(
         of: find.byType(NavigationBar),
-        matching: find.byIcon(Icons.person_outline)));
+        matching: find.byIcon(Icons.person_outline),
+      ),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('My Profile'), findsWidgets);
   });
 
-  testWidgets('the admin portal still fits six destinations on a phone',
-      (tester) async {
+  testWidgets('the admin portal fits five destinations on a phone', (
+    tester,
+  ) async {
     CacaoApi.client = buildMockClient(user: _adminJson);
     useWideScreen(tester);
     await pumpApp(tester);
@@ -479,14 +579,17 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(NavigationBar), findsOneWidget);
-    expect(find.byType(NavigationDestination), findsNWidgets(6));
+    expect(find.byType(NavigationDestination), findsNWidgets(5));
 
-    await tester.tap(find.descendant(
+    await tester.tap(
+      find.descendant(
         of: find.byType(NavigationBar),
-        matching: find.byIcon(Icons.group_outlined)));
+        matching: find.byIcon(Icons.group_outlined),
+      ),
+    );
     await tester.pumpAndSettle();
 
-    expect(find.text('User Management'), findsWidgets);
+    expect(find.text('User Administration'), findsWidgets);
   });
 
   // Activity 2, Part E names network dependency as the main risk and asks that
@@ -498,10 +601,13 @@ void main() {
   ///
   /// A token is seeded because `CacaoApi.classify` refuses without a session,
   /// exactly as the backend would (Part D, step 4).
-  Future<ProviderContainer> makeContainer(
-      {Map<String, Object> seed = const {}}) async {
-    SharedPreferences.setMockInitialValues(
-        {'cacao_auth_token': 'test-token', ...seed});
+  Future<ProviderContainer> makeContainer({
+    Map<String, Object> seed = const {},
+  }) async {
+    SharedPreferences.setMockInitialValues({
+      'cacao_auth_token': 'test-token',
+      ...seed,
+    });
     final prefs = await SharedPreferences.getInstance();
     final container = ProviderContainer(
       overrides: [prefsProvider.overrideWithValue(prefs)],
@@ -511,13 +617,12 @@ void main() {
   }
 
   PendingUpload queuedPhoto() => PendingUpload(
-        id: '1',
-        batchName: 'Queued Batch',
-        notes: '',
-        fileName: 'cut-test.jpg',
-        imageBytes: Uint8List.fromList([1, 2, 3, 4]),
-        queuedAt: DateTime.now(),
-      );
+    id: '1',
+    batchName: 'Queued Batch',
+    fileName: 'cut-test.jpg',
+    imageBytes: Uint8List.fromList([1, 2, 3, 4]),
+    queuedAt: DateTime.now(),
+  );
 
   test('a photo the classifier cannot reach is queued, not lost', () async {
     CacaoApi.client = buildMockClient(classifyStatus: 503);
@@ -528,7 +633,6 @@ void main() {
       imageBytes: queuedPhoto().imageBytes,
       fileName: 'cut-test.jpg',
       batchName: 'Queued Batch',
-      notes: '',
       reason: 'CNN service is unavailable.',
     );
 
@@ -546,8 +650,10 @@ void main() {
 
   test('the queue replays a photo once the service answers again', () async {
     final calls = <int>[];
-    CacaoApi.client =
-        buildMockClient(classifyStatus: 503, classifyCalls: calls);
+    CacaoApi.client = buildMockClient(
+      classifyStatus: 503,
+      classifyCalls: calls,
+    );
     final container = await makeContainer();
     final notifier = container.read(pendingUploadsProvider.notifier);
 
@@ -555,7 +661,6 @@ void main() {
       imageBytes: queuedPhoto().imageBytes,
       fileName: 'cut-test.jpg',
       batchName: 'Queued Batch',
-      notes: 'Harvested from the north plot.',
     );
     expect(await notifier.flush(), 0);
     expect(calls, hasLength(1));
@@ -568,31 +673,32 @@ void main() {
     expect(calls, hasLength(2));
   });
 
-  test('a photo the classifier cannot read is rejected, not replayed',
-      () async {
-    CacaoApi.client = buildMockClient(classifyStatus: 400);
-    final container = await makeContainer();
-    final notifier = container.read(pendingUploadsProvider.notifier);
+  test(
+    'a photo the classifier cannot read is rejected, not replayed',
+    () async {
+      CacaoApi.client = buildMockClient(classifyStatus: 400);
+      final container = await makeContainer();
+      final notifier = container.read(pendingUploadsProvider.notifier);
 
-    await notifier.enqueue(
-      imageBytes: queuedPhoto().imageBytes,
-      fileName: 'cut-test.jpg',
-      batchName: 'Unreadable Batch',
-      notes: '',
-      reason: 'CNN service could not read the image.',
-    );
-    await notifier.flush();
+      await notifier.enqueue(
+        imageBytes: queuedPhoto().imageBytes,
+        fileName: 'cut-test.jpg',
+        batchName: 'Unreadable Batch',
+        reason: 'CNN service could not read the image.',
+      );
+      await notifier.flush();
 
-    final queue = container.read(pendingUploadsProvider);
-    expect(queue, hasLength(1));
-    expect(queue.single.permanent, isTrue);
-    expect(queue.single.lastError, contains('could not read'));
+      final queue = container.read(pendingUploadsProvider);
+      expect(queue, hasLength(1));
+      expect(queue.single.permanent, isTrue);
+      expect(queue.single.lastError, contains('could not read'));
 
-    // Flushing again leaves it alone rather than spinning on a photo that
-    // would fail identically forever.
-    expect(await notifier.flush(), 0);
-    expect(container.read(pendingUploadsProvider), hasLength(1));
-  });
+      // Flushing again leaves it alone rather than spinning on a photo that
+      // would fail identically forever.
+      expect(await notifier.flush(), 0);
+      expect(container.read(pendingUploadsProvider), hasLength(1));
+    },
+  );
 
   test('the queue is still there after the app restarts', () async {
     CacaoApi.client = buildMockClient(classifyStatus: 503);
@@ -604,11 +710,12 @@ void main() {
     );
     addTearDown(before.dispose);
 
-    await before.read(pendingUploadsProvider.notifier).enqueue(
+    await before
+        .read(pendingUploadsProvider.notifier)
+        .enqueue(
           imageBytes: Uint8List.fromList([9, 9, 9]),
           fileName: 'cut-test.jpg',
           batchName: 'Survives Restart',
-          notes: 'Left queued overnight.',
         );
 
     final stored = first.getString('pending_uploads');
@@ -619,12 +726,12 @@ void main() {
 
     final queue = after.read(pendingUploadsProvider);
     expect(queue.single.batchName, 'Survives Restart');
-    expect(queue.single.notes, 'Left queued overnight.');
     expect(queue.single.imageBytes, [9, 9, 9]);
   });
 
-  testWidgets('the upload screen shows a pending photo instead of losing it',
-      (tester) async {
+  testWidgets('the upload screen shows a pending photo instead of losing it', (
+    tester,
+  ) async {
     CacaoApi.client = buildMockClient(classifyStatus: 503);
     useWideScreen(tester);
     await pumpApp(tester);
@@ -634,16 +741,19 @@ void main() {
     await tester.pumpAndSettle();
 
     final container = ProviderScope.containerOf(
-        tester.element(find.byType(MaterialApp)));
+      tester.element(find.byType(MaterialApp)),
+    );
     // A real 1x1 PNG, since the panel renders the queued photo's thumbnail.
     final png = base64Decode(
-        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhf'
-        'DwAChwGA60e6kgAAAABJRU5ErkJggg==');
-    await container.read(pendingUploadsProvider.notifier).enqueue(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhf'
+      'DwAChwGA60e6kgAAAABJRU5ErkJggg==',
+    );
+    await container
+        .read(pendingUploadsProvider.notifier)
+        .enqueue(
           imageBytes: png,
           fileName: 'cut-test.png',
           batchName: 'Queued While Offline',
-          notes: '',
           reason: 'CNN service is unavailable.',
         );
     await tester.pumpAndSettle();
@@ -658,8 +768,7 @@ void main() {
     expect(find.byIcon(Icons.delete_outline), findsOneWidget);
   });
 
-  test('roleLabel maps every slug the document uses onto its actor',
-      () {
+  test('roleLabel maps every slug the document uses onto its actor', () {
     expect(roleLabel('farmer'), 'Farmer');
     expect(roleLabel('cooperative_staff'), 'Staff');
     expect(roleLabel('Cooperative Staff'), 'Staff');
@@ -669,28 +778,25 @@ void main() {
     expect(roleLabel('administrator'), 'Admin');
     expect(roleLabel('anything-else'), 'Farmer');
 
-    expect(kRoleLabels, hasLength(5));
-    expect(kRoleLabels, containsAll(['Buyer', 'Extension Worker']));
+    expect(kRoleLabels, ['Farmer', 'Admin']);
   });
 
-  test('roleSlug round-trips every label back to its backend slug', () {
+  test('roleSlug maps the supported labels to backend slugs', () {
     expect(roleSlug('Farmer'), 'farmer');
-    expect(roleSlug('Staff'), 'staff');
-    expect(roleSlug('Buyer'), 'buyer');
-    expect(roleSlug('Extension Worker'), 'extension_worker');
     expect(roleSlug('Admin'), 'admin');
   });
 
   test('updateUserRole PATCHes the backend with the role slug', () async {
     CacaoApi.client = buildMockClient();
 
-    final body = await CacaoApi.updateUserRole(6, roleSlug('Extension Worker'));
+    final body = await CacaoApi.updateUserRole(6, roleSlug('Farmer'));
 
-    expect((body['user'] as Map)['role'], 'extension_worker');
+    expect((body['user'] as Map)['role'], 'farmer');
   });
 
-  testWidgets('the farmer dashboard reads batches and trends from the server',
-      (tester) async {
+  testWidgets('the farmer dashboard reads batches and trends from the server', (
+    tester,
+  ) async {
     useWideScreen(tester);
     await pumpApp(tester);
 
@@ -700,36 +806,441 @@ void main() {
     // From GET /api/batches.
     expect(find.text('North Plot Batch'), findsWidgets);
 
-    // From GET /api/trends.
-    expect(find.text('Fermentation Trends'), findsOneWidget);
+    // The trend card is built from the same saved batches, not a second
+    // fabricated source. Old fixture dates require the all-time range.
+    expect(find.text('Classification Trends'), findsOneWidget);
+    await tester.ensureVisible(find.text('All Time'));
+    await tester.tap(find.text('All Time'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 classifications across your history'), findsOneWidget);
     expect(find.text('Well-Fermented'), findsWidgets);
-    expect(find.text('2 records · 84% avg'), findsOneWidget);
-    expect(find.text('81.2%'), findsOneWidget);
+    expect(find.text('Over-Fermented'), findsWidgets);
   });
 
-  testWidgets('admin login opens the admin portal with backend users',
-      (tester) async {
+  testWidgets('admin login opens the admin portal with backend users', (
+    tester,
+  ) async {
     useWideScreen(tester);
     CacaoApi.client = buildMockClient(user: _adminJson);
     await pumpApp(tester);
 
     await fillAndSubmitLogin(tester);
 
-    expect(find.text('Admin Dashboard'), findsOneWidget);
-    expect(find.text('User Management'), findsWidgets);
-    expect(find.text('Classifications'), findsWidgets);
+    expect(find.text('Dashboard Overview'), findsWidgets);
+    expect(find.text('User Administration'), findsWidgets);
+    expect(find.text('Classification Records'), findsWidgets);
     expect(find.text('Classify Beans'), findsNothing);
 
-    // Open User Management - the list must come from GET /api/admin/users.
-    await tester.tap(find.text('User Management').first);
+    // Open User Administration - the list must come from GET /api/admin/users.
+    await tester.tap(find.text('User Administration').first);
     await tester.pumpAndSettle();
 
     expect(find.text('Cacao Admin'), findsWidgets);
     expect(find.text('Rico Respecia'), findsWidgets);
   });
 
-  testWidgets('wrong password shows the backend error and stays signed out',
-      (tester) async {
+  testWidgets(
+    'Admin appearance setting applies all modes across Admin pages and follows OS brightness',
+    (tester) async {
+      useWideScreen(tester);
+      tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+      CacaoApi.client = buildMockClient(user: _adminJson);
+      await pumpApp(tester, seedPrefs: const {'ACC_theme': 'light'});
+      await fillAndSubmitLogin(tester, email: 'admin@example.com');
+      final prefs = await SharedPreferences.getInstance();
+
+      ThemeData adminTheme() =>
+          Theme.of(tester.element(find.byType(DashboardShell)));
+      Brightness adminBrightness() => adminTheme().brightness;
+
+      Future<void> selectMode(String label) async {
+        await tester.tap(find.byTooltip('Appearance Settings'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(label).last);
+        await tester.pumpAndSettle();
+      }
+
+      expect(adminBrightness(), Brightness.light);
+      await selectMode('Dark Mode');
+      expect(adminBrightness(), Brightness.dark);
+      expect(prefs.getString('ACC_theme'), 'dark');
+
+      for (final page in [
+        'User Administration',
+        'Batch Records Management',
+        'Classification Records',
+        'Account Settings',
+      ]) {
+        await tester.tap(find.text(page).first);
+        await tester.pumpAndSettle();
+        expect(adminBrightness(), Brightness.dark);
+      }
+
+      await tester.tap(find.text('User Administration').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Activity Log').last);
+      await tester.pumpAndSettle();
+      expect(adminBrightness(), Brightness.dark);
+
+      await selectMode('System Default');
+      expect(adminBrightness(), Brightness.dark);
+      expect(adminTheme().extension<AppPalette>()?.cocoa, isTrue);
+      expect(prefs.getString('ACC_theme'), 'system');
+
+      for (final page in [
+        'Dashboard Overview',
+        'User Administration',
+        'Batch Records Management',
+        'Classification Records',
+        'Account Settings',
+      ]) {
+        await tester.tap(find.text(page).first);
+        await tester.pumpAndSettle();
+        expect(adminBrightness(), Brightness.dark);
+        expect(adminTheme().extension<AppPalette>()?.cocoa, isTrue);
+      }
+
+      await tester.tap(find.text('User Administration').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Activity Log').last);
+      await tester.pumpAndSettle();
+
+      tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+      await tester.pumpAndSettle();
+      expect(adminBrightness(), Brightness.dark);
+      expect(adminTheme().extension<AppPalette>()?.cocoa, isTrue);
+
+      await selectMode('Light Mode');
+      expect(adminBrightness(), Brightness.light);
+      expect(prefs.getString('ACC_theme'), 'light');
+    },
+  );
+
+  testWidgets('classification details show only the opened batch records', (
+    tester,
+  ) async {
+    final detailCalls = <String>[];
+    CacaoApi.client = buildMockClient(
+      user: _adminJson,
+      batchDetailCalls: detailCalls,
+    );
+    useWideScreen(tester);
+    await pumpApp(tester);
+    await fillAndSubmitLogin(tester, email: 'admin@example.com');
+
+    await tester.tap(find.text('Classification Records').first);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('View Record').first);
+    await tester.tap(find.text('View Record').first);
+    await tester.pumpAndSettle();
+
+    final dialog = find.byType(Dialog);
+    expect(dialog, findsOneWidget);
+    expect(
+      find.descendant(
+        of: dialog,
+        matching: exactText('Classification Details'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: dialog,
+        matching: exactText('North plot batch notes: dried for two days.'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: dialog,
+        matching: exactText('North plot cut test has an even brown crumb.'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: dialog,
+        matching: exactText('North plot beans meet the quality target.'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: dialog, matching: exactText('Valid cut-test image')),
+      findsOneWidget,
+    );
+
+    expect(
+      find.descendant(
+        of: dialog,
+        matching: exactText('South plot batch notes: late harvest.'),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: dialog, matching: exactText('Ashley Cuarenta')),
+      findsNothing,
+    );
+    expect(detailCalls, ['7']);
+  });
+
+  testWidgets(
+    'Admin classification records include Pending batches without counting them as completed',
+    (tester) async {
+      useWideScreen(tester);
+      CacaoApi.client = buildMockClient(
+        user: _adminJson,
+        batches: [_batchJson, _riskyBatchJson, _pendingBatchJson],
+      );
+      await pumpApp(tester);
+      await fillAndSubmitLogin(tester, email: 'admin@example.com');
+
+      await tester.tap(find.text('Classification Records').first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Completed Classifications'), findsOneWidget);
+      expect(find.text('2'), findsOneWidget);
+      expect(find.text('Pending North Plot Batch'), findsOneWidget);
+      expect(find.text('Awaiting classification'), findsOneWidget);
+
+      final statusFilter = find.byKey(
+        const ValueKey('classification-status-filter'),
+      );
+      expect(statusFilter, findsOneWidget);
+      await tester.tap(statusFilter);
+      await tester.pumpAndSettle();
+
+      expect(find.text('All Statuses'), findsWidgets);
+      expect(find.text('Classified'), findsWidgets);
+      expect(find.text('Pending'), findsWidgets);
+
+      await tester.tap(find.text('Pending').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Pending North Plot Batch'), findsOneWidget);
+      expect(find.text('Awaiting classification'), findsOneWidget);
+      expect(find.text('North Plot Batch'), findsNothing);
+      expect(find.text('2'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Admin classification records scroll horizontally and keep thumbnails and pagination accessible',
+    (tester) async {
+      useWideScreen(tester);
+      final batches = List.generate(
+        12,
+        (index) => <String, dynamic>{
+          'id': 100 + index,
+          'name': 'Classification record $index',
+          'status': 'Classified',
+          'created_at': '2026-11-01T09:00:00',
+          'last_classification_at': '2026-11-01T09:05:00',
+          'farmer': 'Producer $index',
+          'record_count': 1,
+          'latest_stage': 'well_fermented',
+          'latest_confidence': 0.87,
+          'latest_filename': 'cut-test-$index.jpg',
+          if (index == 0) 'latest_image_url': '/uploads/cut-test-0.jpg',
+        },
+      );
+      CacaoApi.client = buildMockClient(user: _adminJson, batches: batches);
+      await pumpApp(tester);
+      await fillAndSubmitLogin(tester, email: 'admin@example.com');
+      await tester.tap(find.text('Classification Records').first);
+      await tester.pumpAndSettle();
+
+      tester.view.physicalSize = const Size(390, 844);
+      await tester.pumpAndSettle();
+
+      final horizontalTable = find.byWidgetPredicate(
+        (widget) =>
+            widget is SingleChildScrollView &&
+            widget.scrollDirection == Axis.horizontal &&
+            widget.controller != null,
+      );
+      expect(horizontalTable, findsOneWidget);
+      final tableScrollView = tester.widget<SingleChildScrollView>(
+        horizontalTable,
+      );
+      final controller = tableScrollView.controller!;
+      expect(controller.position.maxScrollExtent, greaterThan(0));
+      expect(find.byType(Image), findsWidgets);
+
+      controller.jumpTo(controller.position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      final viewport = tester.getRect(horizontalTable);
+      expect(tester.getRect(find.text('ACTIONS')).overlaps(viewport), isTrue);
+
+      await tester.ensureVisible(find.byTooltip('Next Page'));
+      await tester.tap(find.byTooltip('Next Page'));
+      await tester.pumpAndSettle();
+      expect(find.text('Showing 11–12 of 12'), findsOneWidget);
+      expect(find.text('Classification record 10'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Admin Activity Log displays records fetched from its API', (
+    tester,
+  ) async {
+    useWideScreen(tester);
+    CacaoApi.client = buildMockClient(
+      user: _adminJson,
+      activityRows: [
+        {
+          'id': 1,
+          'user_name': 'Rico Respecia',
+          'user_role': 'farmer',
+          'action': 'Batch submitted',
+          'details': 'Batch ID: 11',
+          'created_at': DateTime.now().toIso8601String(),
+        },
+        {
+          'id': 2,
+          'user_name': 'Cacao Admin',
+          'user_role': 'admin',
+          'action': 'Account status changed',
+          'details': 'Account ID: 12; status: inactive',
+          'created_at': DateTime.now()
+              .subtract(const Duration(days: 1))
+              .toIso8601String(),
+        },
+      ],
+    );
+    await pumpApp(tester);
+    await fillAndSubmitLogin(tester, email: 'admin@example.com');
+
+    await tester.tap(find.text('User Administration').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Activity Log').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Batch submitted'), findsOneWidget);
+    expect(find.text('Actor: Rico Respecia'), findsOneWidget);
+    expect(find.text('Role: Farmer'), findsOneWidget);
+    expect(find.text('Batch ID: 11'), findsOneWidget);
+
+    final search = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField &&
+          widget.decoration?.hintText ==
+              'Search actor, action, or affected record',
+    );
+    expect(search, findsOneWidget);
+    await tester.enterText(search, 'Account status changed');
+    await tester.pumpAndSettle();
+    expect(find.text('Account status changed'), findsWidgets);
+    expect(find.text('Batch submitted'), findsNothing);
+
+    await tester.enterText(search, '');
+    await tester.pumpAndSettle();
+    final roleFilter = find.byKey(const ValueKey('activity-role-filter'));
+    await tester.tap(roleFilter);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Farmer').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Batch submitted'), findsOneWidget);
+    expect(find.text('Account status changed'), findsNothing);
+
+    await tester.tap(find.text('Clear Filters'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Any Date'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(find.text('Batch submitted'), findsOneWidget);
+    expect(find.text('Account status changed'), findsNothing);
+  });
+
+  testWidgets('Admin Activity Log has a real empty state for no records', (
+    tester,
+  ) async {
+    useWideScreen(tester);
+    CacaoApi.client = buildMockClient(user: _adminJson, activityRows: const []);
+    await pumpApp(tester);
+    await fillAndSubmitLogin(tester, email: 'admin@example.com');
+
+    await tester.tap(find.text('User Administration').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Activity Log').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('No activity has been recorded yet.'), findsOneWidget);
+  });
+
+  testWidgets('classification details keep the full saved AI assessment', (
+    tester,
+  ) async {
+    const longQualityNotes =
+        'The cut surface is an even rich brown across the whole sample. '
+        'No visible mould or insect damage was present. The beans have the '
+        'expected chocolate aroma and a clean break, so this batch remains '
+        'within the accepted fermentation standard for this cooperative.';
+    final batch = Batch(
+      id: '7',
+      name: 'North Plot Batch',
+      fileName: 'cut-test-001.jpg',
+      status: 'Classified',
+      stage: 'well_fermented',
+      confidence: 0.84,
+      qualityNotes: longQualityNotes,
+      recommendation: 'Continue the current drying schedule.',
+      batchNotes: 'Saved operator notes for the north plot.',
+      createdAt: DateTime.parse('2026-10-14T09:00:00'),
+      classifiedAt: DateTime.parse('2026-10-14T09:05:00'),
+      farmer: 'Rico Respecia',
+      recordCount: 3,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => FilledButton(
+              onPressed: () => showClassificationDetailsDialog(
+                context,
+                batch,
+                onOpenBatch: () {},
+                detailLoader: (batchId) async {
+                  expect(batchId, '7');
+                  return {
+                    'id': '7',
+                    'batch_notes': 'Saved operator notes for the north plot.',
+                    'records': [
+                      {
+                        'image_url': '',
+                        'validation': {
+                          'valid': false,
+                          'detail': 'Cut-test photo was rejected.',
+                        },
+                      },
+                    ],
+                  };
+                },
+              ),
+              child: const Text('Open details'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open details'));
+    await tester.pumpAndSettle();
+
+    expect(exactText(longQualityNotes), findsOneWidget);
+    expect(exactText('Saved operator notes for the north plot.'), findsWidgets);
+    expect(
+      exactText('Image rejected: Cut-test photo was rejected.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('wrong password shows the backend error and stays signed out', (
+    tester,
+  ) async {
     useWideScreen(tester);
     CacaoApi.client = buildMockClient(failLogin: true);
     await pumpApp(tester);
@@ -737,54 +1248,226 @@ void main() {
     await fillAndSubmitLogin(tester, password: 'nope');
 
     expect(find.text('Incorrect email or password.'), findsOneWidget);
-    expect(find.text('Farmer Dashboard'), findsNothing);
-    expect(find.widgetWithText(FilledButton, 'Login'), findsOneWidget);
+    expect(find.text('Dashboard'), findsNothing);
+    expect(find.text('Login'), findsWidgets);
   });
 
-  testWidgets('register creates the account and opens its portal',
-      (tester) async {
+  testWidgets('register creates the account and returns to login', (
+    tester,
+  ) async {
     useWideScreen(tester);
     CacaoApi.client = buildMockClient(user: _farmerJson);
     await pumpApp(tester);
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Login'));
+    await tester.tap(find.text('Login').first);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Register'));
+    await tester.tap(
+      find
+          .ancestor(
+            of: find.text('Register').first,
+            matching: find.byType(InkWell),
+          )
+          .first,
+    );
     await tester.pumpAndSettle();
 
     final fields = find.byType(TextField);
-    expect(fields, findsNWidgets(4));
+    expect(fields, findsNWidgets(9));
     await tester.enterText(fields.at(0), 'Rico Respecia');
     await tester.enterText(fields.at(1), 'rico@example.com');
-    await tester.enterText(fields.at(2), 'password123');
-    await tester.enterText(fields.at(3), 'password123');
+    await tester.enterText(fields.at(2), '09171234567');
+    await tester.enterText(fields.at(3), 'House 1, Barangay 2, Municipality 3');
+    await tester.enterText(fields.at(4), 'North Plot Farm');
+    await tester.enterText(
+      fields.at(5),
+      'Barangay 2, Municipality 3, Province 4',
+    );
+    await tester.enterText(fields.at(6), '5');
+    await tester.enterText(fields.at(7), 'password123');
+    await tester.enterText(fields.at(8), 'password123');
 
+    await tester.ensureVisible(find.byType(CheckboxListTile));
     await tester.tap(find.byType(CheckboxListTile));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Create Account'));
+    final createButton = find.widgetWithText(FilledButton, 'Create Account');
+    await tester.ensureVisible(createButton);
+    await tester.tap(createButton);
     await tester.pumpAndSettle();
 
-    expect(find.text('Farmer Dashboard'), findsOneWidget);
+    expect(find.text('Account created! Please log in.'), findsOneWidget);
+    expect(find.text('Dashboard'), findsNothing);
   });
 
-  testWidgets('a stored session goes straight to its dashboard',
-      (tester) async {
+  testWidgets('a stored session goes straight to its dashboard', (
+    tester,
+  ) async {
     useWideScreen(tester);
-    await pumpApp(tester, seedPrefs: {
-      'ACC_auth_user': jsonEncode({
-        'id': '1',
-        'name': 'Rico Respecia',
-        'email': 'rico@example.com',
-        'role': 'Farmer',
-        'status': 'Active',
-      }),
-      'cacao_auth_token': 'stored-token',
-    });
+    await pumpApp(
+      tester,
+      seedPrefs: {
+        'ACC_auth_user': jsonEncode({
+          'id': '1',
+          'name': 'Rico Respecia',
+          'email': 'rico@example.com',
+          'role': 'Farmer',
+          'status': 'Active',
+        }),
+        'cacao_auth_token': 'stored-token',
+      },
+    );
 
-    expect(find.text('Farmer Dashboard'), findsOneWidget);
-    expect(find.widgetWithText(FilledButton, 'Login'), findsNothing);
+    expect(find.text('Dashboard'), findsWidgets);
+    expect(find.text('Login'), findsNothing);
+  });
+
+  test(
+    'password reset APIs use public endpoints and create no session',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final calls = <Map<String, dynamic>>[];
+      CacaoApi.client = buildMockClient(resetCalls: calls);
+
+      final request = await CacaoApi.requestPasswordReset(
+        email: 'unknown@example.com',
+      );
+      expect(
+        request['message'],
+        'If an account exists for that email, a reset link has been sent.',
+      );
+
+      final reset = await CacaoApi.resetPassword(
+        token: 'raw-reset-token',
+        newPassword: 'new-password',
+        confirmPassword: 'new-password',
+      );
+      expect(reset['message'], 'Password updated successfully.');
+
+      expect(calls.map((call) => call['path']).toList(), [
+        '/api/auth/forgot-password',
+        '/api/auth/reset-password',
+      ]);
+      expect(calls.first['body'], {'email': 'unknown@example.com'});
+      expect(calls.last['body'], {
+        'token': 'raw-reset-token',
+        'new_password': 'new-password',
+        'confirm_password': 'new-password',
+      });
+
+      // The fake endpoints return a decoy token. A public reset response must
+      // never be treated as a login response and stored as a session.
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('cacao_auth_token'), isNull);
+    },
+  );
+
+  testWidgets('forgot password shows one generic confirmation', (tester) async {
+    final calls = <Map<String, dynamic>>[];
+    CacaoApi.client = buildMockClient(resetCalls: calls);
+    useWideScreen(tester);
+    await pumpApp(tester);
+
+    await tester.tap(find.text('Login').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Forgot password?'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byType(TextField).first,
+      'no-such-account@example.com',
+    );
+    await tester.tap(
+      find.widgetWithText(FilledButton, 'Send Reset Instructions'),
+    );
+    await tester.pumpAndSettle();
+
+    expect(calls, hasLength(1));
+    expect(calls.single['path'], '/api/auth/forgot-password');
+    expect(calls.single['body'], {'email': 'no-such-account@example.com'});
+    expect(
+      find.text(
+        'If an account exists for that email, a reset link has been sent.',
+      ),
+      findsOneWidget,
+    );
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('cacao_auth_token'), isNull);
+  });
+
+  testWidgets('reset throttling shows only the generic rate-limit message', (
+    tester,
+  ) async {
+    final calls = <Map<String, dynamic>>[];
+    CacaoApi.client = buildMockClient(resetCalls: calls, resetStatus: 429);
+    useWideScreen(tester);
+    await pumpApp(tester);
+
+    await tester.tap(find.text('Login').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Forgot password?'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, 'rico@example.com');
+    await tester.tap(
+      find.widgetWithText(FilledButton, 'Send Reset Instructions'),
+    );
+    await tester.pumpAndSettle();
+
+    expect(calls, hasLength(1));
+    expect(
+      find.text('Too many requests. Please try again later.'),
+      findsOneWidget,
+    );
+    expect(
+      find.text(
+        'If an account exists for that email, a reset link has been sent.',
+      ),
+      findsNothing,
+    );
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('cacao_auth_token'), isNull);
+  });
+
+  testWidgets('reset completion posts the token and returns to login', (
+    tester,
+  ) async {
+    final calls = <Map<String, dynamic>>[];
+    CacaoApi.client = buildMockClient(resetCalls: calls);
+    useWideScreen(tester);
+    await pumpApp(tester);
+
+    await tester.tap(find.text('Login').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Forgot password?'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Already have a reset token?'));
+    await tester.pumpAndSettle();
+
+    final fields = find.byType(TextField);
+    expect(fields, findsNWidgets(3));
+    await tester.enterText(fields.at(0), 'pasted-reset-token');
+    await tester.enterText(fields.at(1), 'brand-new-password');
+    await tester.enterText(fields.at(2), 'brand-new-password');
+    await tester.tap(find.widgetWithText(FilledButton, 'Update Password'));
+    await tester.pumpAndSettle();
+
+    expect(calls, hasLength(1));
+    expect(calls.single['path'], '/api/auth/reset-password');
+    expect(calls.single['body'], {
+      'token': 'pasted-reset-token',
+      'new_password': 'brand-new-password',
+      'confirm_password': 'brand-new-password',
+    });
+    expect(
+      find.text('Password updated. Please log in with your new password.'),
+      findsOneWidget,
+    );
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('cacao_auth_token'), isNull);
   });
 
   testWidgets('log out returns to the landing page', (tester) async {
@@ -792,12 +1475,12 @@ void main() {
     await pumpApp(tester);
 
     await fillAndSubmitLogin(tester);
-    expect(find.text('Farmer Dashboard'), findsOneWidget);
+    expect(find.text('Dashboard'), findsWidgets);
 
     await tester.tap(find.text('Log out'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Farmer Dashboard'), findsNothing);
-    expect(find.widgetWithText(FilledButton, 'Login'), findsOneWidget);
+    expect(find.text('Dashboard'), findsNothing);
+    expect(find.text('Login'), findsWidgets);
   });
 }

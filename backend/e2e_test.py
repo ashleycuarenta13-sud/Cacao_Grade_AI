@@ -151,7 +151,6 @@ def main() -> None:
         image,
         name="cut-test-001.jpg",
         batch_name="IT110 Demo Batch",
-        notes="Harvested from the north plot.",
     )
     body = result.json()
     check("classify -> 200", result.status_code == 200, str(result.status_code))
@@ -190,7 +189,7 @@ def main() -> None:
 
     created = CLIENT.post(
         f"{API}/api/batches",
-        json={"name": "Pre-registration batch", "notes": "Opened before grading."},
+        json={"name": "Pre-registration batch"},
         headers=auth(farmer_token),
         timeout=20,
     )

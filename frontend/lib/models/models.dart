@@ -1,14 +1,23 @@
 class Batch {
   final String id;
   final String name;
-  final String notes;
   final String fileName;
-  final String status; // Pending | Classified | Verified | Flagged
+  final String? imageUrl;
+  final String status; // Pending | Classified
   final String? stage;
   final double? confidence; // 0.0 - 1.0
+
+  /// AI-generated quality notes from the newest classification record.
+  /// Never populated from farmer-entered notes.
   final String? qualityNotes;
+
+  /// AI-generated recommendation from the newest classification record.
   final String? recommendation;
+
+  /// Saved batch-level notes from `batches.notes`. Never AI-generated.
+  final String? batchNotes;
   final DateTime createdAt;
+  final DateTime? classifiedAt;
 
   /// The farmer who submitted the batch, and how many classification records
   /// it holds. Both come from `GET /api/batches`; they let the buyer and
@@ -19,14 +28,16 @@ class Batch {
   const Batch({
     required this.id,
     required this.name,
-    this.notes = '',
     this.fileName = '',
+    this.imageUrl,
     this.status = 'Pending',
     this.stage,
     this.confidence,
     this.qualityNotes,
     this.recommendation,
+    this.batchNotes,
     required this.createdAt,
+    this.classifiedAt,
     this.farmer = '',
     this.recordCount = 0,
   });
@@ -34,14 +45,16 @@ class Batch {
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,
-    'notes': notes,
     'fileName': fileName,
+    'imageUrl': imageUrl,
     'status': status,
     'stage': stage,
     'confidence': confidence,
-    'qualityNotes': qualityNotes,
-    'recommendation': recommendation,
+    'aiQualityNotes': qualityNotes,
+    'aiRecommendation': recommendation,
+    'batchNotes': batchNotes,
     'createdAt': createdAt.toIso8601String(),
+    'classifiedAt': classifiedAt?.toIso8601String(),
     'farmer': farmer,
     'recordCount': recordCount,
   };
@@ -49,16 +62,30 @@ class Batch {
   factory Batch.fromJson(Map<String, dynamic> j) => Batch(
     id: '${j['id'] ?? ''}',
     name: '${j['name'] ?? 'Unnamed Batch'}',
-    notes: '${j['notes'] ?? ''}',
     fileName: '${j['fileName'] ?? ''}',
+    imageUrl:
+        j['imageUrl'] as String? ??
+        j['image_url'] as String? ??
+        j['latest_image_url'] as String?,
     status: '${j['status'] ?? 'Pending'}',
     stage: j['stage'] is String ? j['stage'] as String : null,
     confidence: j['confidence'] is num
         ? (j['confidence'] as num).toDouble()
         : null,
-    qualityNotes: j['qualityNotes'] as String?,
-    recommendation: j['recommendation'] as String?,
+    qualityNotes:
+        j['aiQualityNotes'] as String? ?? j['latest_quality_notes'] as String?,
+    recommendation:
+        j['aiRecommendation'] as String? ??
+        j['latest_recommendation'] as String? ??
+        j['recommendation'] as String?,
+    batchNotes:
+        j['batchNotes'] as String? ??
+        j['batch_notes'] as String? ??
+        j['notes'] as String?,
     createdAt: DateTime.tryParse('${j['createdAt']}') ?? DateTime.now(),
+    classifiedAt: DateTime.tryParse(
+      '${j['classifiedAt'] ?? j['last_classification_at'] ?? ''}',
+    ),
     farmer: '${j['farmer'] ?? ''}',
     recordCount: j['recordCount'] is num
         ? (j['recordCount'] as num).toInt()
@@ -78,14 +105,20 @@ class Batch {
   factory Batch.fromApi(Map<String, dynamic> j) => Batch(
     id: '${j['id'] ?? ''}',
     name: '${j['name'] ?? 'Unnamed Batch'}',
-    notes: '${j['notes'] ?? ''}',
+    qualityNotes: j['latest_quality_notes'] as String?,
+    recommendation: j['latest_recommendation'] as String?,
+    batchNotes: j['batch_notes'] as String? ?? j['notes'] as String?,
     fileName: '${j['latest_filename'] ?? ''}',
+    imageUrl: j['latest_image_url'] is String
+        ? j['latest_image_url'] as String
+        : null,
     status: '${j['status'] ?? 'Pending'}',
     stage: j['latest_stage'] is String ? j['latest_stage'] as String : null,
     confidence: j['latest_confidence'] is num
         ? (j['latest_confidence'] as num).toDouble()
         : null,
     createdAt: DateTime.tryParse('${j['created_at']}') ?? DateTime.now(),
+    classifiedAt: DateTime.tryParse('${j['last_classification_at'] ?? ''}'),
     farmer: '${j['farmer'] ?? ''}',
     recordCount: j['record_count'] is num
         ? (j['record_count'] as num).toInt()
@@ -106,14 +139,27 @@ String stageName(String raw) {
       .join('-');
 }
 
-/// The five actors Activity 2, Part A, lists, in the document's order.
-const List<String> kRoleLabels = [
-  'Farmer',
-  'Staff',
-  'Buyer',
-  'Extension Worker',
-  'Admin',
-];
+/// Farmer-facing classification result wording.
+///
+/// The backend keeps the `partially_fermented` slug; only the display label is
+/// standardized here so every Farmer Portal surface uses the same four names.
+String classificationResultLabel(String raw) {
+  switch (raw.trim().toLowerCase().replaceAll('-', '_').replaceAll(' ', '_')) {
+    case 'over_fermented':
+      return 'Over-Fermented';
+    case 'well_fermented':
+      return 'Well-Fermented';
+    case 'partially_fermented':
+      return 'Partially Fermented';
+    case 'unfermented':
+      return 'Unfermented';
+    default:
+      return stageName(raw);
+  }
+}
+
+/// Roles currently supported by the application.
+const List<String> kRoleLabels = ['Farmer', 'Admin'];
 
 /// Maps a backend role slug - or the document's actor name - onto the label
 /// the UI shows. `'extension_worker'` -> `'Extension Worker'`.
@@ -175,10 +221,14 @@ class AppUser {
 
   factory AppUser.fromJson(Map<String, dynamic> j) => AppUser(
     id: '${j['id'] ?? ''}',
-    name: '${j['name'] ?? 'Unnamed User'}',
+    name: '${j['full_name'] ?? j['name'] ?? 'Unnamed User'}',
     email: '${j['email'] ?? ''}',
     role: roleLabel('${j['role'] ?? 'Farmer'}'),
-    status: '${j['status'] ?? 'Active'}',
+    status:
+        (j['is_active'] == false ||
+            '${j['status'] ?? ''}'.toLowerCase() == 'inactive')
+        ? 'Inactive'
+        : 'Active',
     profilePicture: j['profile_picture'] ?? j['profilePicture'],
   );
 }

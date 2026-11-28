@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -16,14 +17,22 @@ class AppColors {
   static const violetDark = Color(0xFF57357F);
 
   static const textBrown = Color(0xFF2A1A14);
-  static const mutedBrown = Color(0xFF776B64);
+  static const mutedBrown = Color(0xFF594338);
+
+  // True dark palette
+  static const darkBackground = Color(0xFF101010);
+  static const darkSurface = Color(0xFF1B1B1B);
+  static const darkCard = Color(0xFF222222);
+  static const darkBorder = Color(0xFF353535);
+  static const darkMuted = Color(0xFFAAAAAA);
+  static const darkText = Color(0xFFF5F5F5);
 
   // Status colors
   static const red = Color(0xFFBD6257);
   static const green = Color(0xFF64895B);
   static const amber = Color(0xFFE4A52B);
 
-  // Legacy aliases used by existing dashboard files.
+  // Legacy aliases
   static const forest = brown800;
   static const forestLight = brown700;
   static const leaf = violet;
@@ -32,42 +41,166 @@ class AppColors {
 
 class Pal {
   final bool dark;
+  final bool cocoa;
 
-  const Pal(this.dark);
+  const Pal(this.dark, {this.cocoa = false});
 
   factory Pal.of(BuildContext context) {
-    return Pal(Theme.of(context).brightness == Brightness.dark);
+    final palette = Theme.of(context).extension<AppPalette>();
+
+    if (palette != null) {
+      return Pal(palette.dark, cocoa: palette.cocoa);
+    }
+
+    return Pal(
+      Theme.of(context).brightness == Brightness.dark,
+    );
   }
 
-  Color get background => dark ? const Color(0xFF17110E) : AppColors.cream;
+  Color get background => dark
+      ? AppColors.darkBackground
+      : cocoa
+          ? AppColors.brown950
+          : AppColors.cream;
 
-  Color get card => dark ? const Color(0xFF251A15) : Colors.white;
+  Color get card => dark
+      ? AppColors.darkCard
+      : cocoa
+          ? AppColors.brown900
+          : AppColors.cream2;
 
-  Color get text => dark ? const Color(0xFFF6EDE4) : AppColors.textBrown;
+  Color get text => dark
+      ? AppColors.darkText
+      : cocoa
+          ? AppColors.cream
+          : AppColors.textBrown;
 
-  Color get muted => dark ? const Color(0xFFB7A79B) : AppColors.mutedBrown;
+  Color get muted => dark
+      ? AppColors.darkMuted
+      : cocoa
+          ? const Color(0xFFD2BCA8)
+          : AppColors.mutedBrown;
 
-  Color get border => dark ? const Color(0xFF443127) : const Color(0xFFE9DED2);
+  Color get border => dark
+      ? AppColors.darkBorder
+      : cocoa
+          ? AppColors.brown800
+          : const Color(0xFFD8C5B4);
 
-  Color get soft => dark ? const Color(0xFF302119) : AppColors.cream2;
+  Color get soft => dark
+      ? AppColors.darkSurface
+      : cocoa
+          ? AppColors.brown800
+          : AppColors.cream2;
 
-  Color get accent => dark ? AppColors.gold : AppColors.violet;
+  Color get accent => cocoa
+      ? AppColors.gold
+      : dark
+          ? AppColors.gold
+          : AppColors.violet;
 
-  Color get sidebar => dark ? AppColors.brown950 : AppColors.brown900;
+  // Fixed original dark brown sidebar
+  Color get sidebar => AppColors.brown900;
 
-  Color get hero => dark ? AppColors.brown900 : AppColors.brown800;
+  Color get hero => dark
+      ? AppColors.darkSurface
+      : cocoa
+          ? AppColors.brown800
+          : AppColors.cream2;
+}
+
+class AppPalette extends ThemeExtension<AppPalette> {
+  final bool dark;
+  final bool cocoa;
+
+  const AppPalette({
+    required this.dark,
+    required this.cocoa,
+  });
+
+  @override
+  AppPalette copyWith({
+    bool? dark,
+    bool? cocoa,
+  }) {
+    return AppPalette(
+      dark: dark ?? this.dark,
+      cocoa: cocoa ?? this.cocoa,
+    );
+  }
+
+  @override
+  AppPalette lerp(
+    ThemeExtension<AppPalette>? other,
+    double t,
+  ) {
+    if (other is! AppPalette) return this;
+
+    return AppPalette(
+      dark: t < 0.5 ? dark : other.dark,
+      cocoa: t < 0.5 ? cocoa : other.cocoa,
+    );
+  }
 }
 
 class AppTheme {
-  static ThemeData _build(Brightness brightness) {
-    final dark = brightness == Brightness.dark;
+  static ThemeData _build(
+    Brightness brightness, {
+    bool cocoa = false,
+  }) {
+    final dark = brightness == Brightness.dark && !cocoa;
+
+    final background = dark
+        ? AppColors.darkBackground
+        : cocoa
+            ? AppColors.brown950
+            : AppColors.cream;
+
+    final surface = dark
+        ? AppColors.darkSurface
+        : cocoa
+            ? AppColors.brown900
+            : AppColors.cream2;
+
+    final card = dark
+        ? AppColors.darkCard
+        : cocoa
+            ? AppColors.brown900
+            : AppColors.cream2;
+
+    final textColor = dark
+        ? AppColors.darkText
+        : cocoa
+            ? AppColors.cream
+            : AppColors.textBrown;
+
+    final mutedColor = dark
+        ? AppColors.darkMuted
+        : cocoa
+            ? const Color(0xFFD2BCA8)
+            : AppColors.mutedBrown;
+
+    final borderColor = dark
+        ? AppColors.darkBorder
+        : cocoa
+            ? AppColors.brown800
+            : const Color(0xFFD8C5B4);
 
     final scheme = ColorScheme.fromSeed(
-      seedColor: AppColors.violet,
+      seedColor: cocoa
+          ? AppColors.gold
+          : dark
+              ? AppColors.gold
+              : AppColors.violet,
       brightness: brightness,
-      primary: dark ? AppColors.gold : AppColors.violet,
+      primary: cocoa
+          ? AppColors.gold
+          : dark
+              ? AppColors.gold
+              : AppColors.violet,
       secondary: AppColors.gold,
-      surface: dark ? const Color(0xFF251A15) : Colors.white,
+      surface: surface,
+      onSurface: textColor,
       error: AppColors.red,
     );
 
@@ -78,41 +211,81 @@ class AppTheme {
     );
 
     return base.copyWith(
-      scaffoldBackgroundColor: dark ? const Color(0xFF17110E) : AppColors.cream,
+      scaffoldBackgroundColor: background,
 
       textTheme: GoogleFonts.dmSansTextTheme(base.textTheme).apply(
-        bodyColor: dark ? const Color(0xFFF6EDE4) : AppColors.textBrown,
-        displayColor: dark ? const Color(0xFFF6EDE4) : AppColors.textBrown,
+        bodyColor: textColor,
+        displayColor: textColor,
       ),
 
       appBarTheme: AppBarTheme(
-        backgroundColor: dark ? const Color(0xFF251A15) : AppColors.cream,
-        foregroundColor: dark ? AppColors.cream : AppColors.textBrown,
+        backgroundColor: background,
+        foregroundColor: textColor,
         elevation: 0,
         centerTitle: false,
       ),
 
       cardTheme: CardThemeData(
-        color: dark ? const Color(0xFF251A15) : Colors.white,
+        color: card,
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
-          side: BorderSide(
-            color: dark ? const Color(0xFF443127) : const Color(0xFFE9DED2),
-          ),
+          side: BorderSide(color: borderColor),
         ),
       ),
 
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: dark ? const Color(0xFF302119) : Colors.white,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+        fillColor: surface,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: borderColor),
+        ),
       ),
+
+      dividerTheme: DividerThemeData(
+        color: borderColor,
+      ),
+
+      popupMenuTheme: PopupMenuThemeData(
+        color: surface,
+        textStyle: TextStyle(color: textColor),
+      ),
+
+      dialogTheme: DialogThemeData(
+        backgroundColor: surface,
+        titleTextStyle: TextStyle(
+          color: textColor,
+          fontSize: 20,
+          fontWeight: FontWeight.w600,
+        ),
+        contentTextStyle: TextStyle(
+          color: mutedColor,
+        ),
+      ),
+
+      extensions: [
+        AppPalette(
+          dark: dark,
+          cocoa: cocoa,
+        ),
+      ],
     );
   }
 
+  // LIGHT MODE
   static ThemeData get light => _build(Brightness.light);
 
+  // TRUE DARK MODE
   static ThemeData get dark => _build(Brightness.dark);
+
+  // SYSTEM DEFAULT / COCOA
+  static ThemeData get cocoa => _build(
+        Brightness.dark,
+        cocoa: true,
+      );
 }

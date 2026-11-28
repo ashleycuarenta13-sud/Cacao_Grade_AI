@@ -1,0 +1,57 @@
+@app.post("/api/auth/google")
+def google_login(payload: GoogleLoginRequest):
+
+    if not GOOGLE_CLIENT_ID:
+        raise HTTPException(
+            status_code=500,
+            detail="Google sign-in is not configured on the server."
+        )
+
+    try:
+        google_info = google_id_token.verify_oauth2_token(
+            payload.id_token,
+            google_requests.Request(),
+            GOOGLE_CLIENT_ID
+        )
+    except (ValueError, GoogleAuthError):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or expired Google ID token."
+        )
+
+    google_sub = google_info.get("sub")
+    email = google_info.get("email")
+    full_name = google_info.get("name")
+    email_verified = google_info.get("email_verified")
+
+    if not google_sub or not email or not full_name or email_verified is not True:
+        raise HTTPException(
+            status_code=401,
+            detail="Google account information is incomplete or unverified."
+        )
+
+    try:
+        user = get_or_create_google_user(
+            google_sub=google_sub,
+            email=email,
+            full_name=full_name
+        )
+
+        if user["role"] not in KNOWN_ROLES:
+            raise AuthError(
+                "This account role is no longer supported. Please contact the administrator."
+            )
+
+        token = create_session(user["id"], user["role"])
+
+    except AuthError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+    return {
+        "status": "success",
+        "message": "Logged in successfully with Google.",
+        "token": token,
+        "user": _public_user(user)
+    }
+
+

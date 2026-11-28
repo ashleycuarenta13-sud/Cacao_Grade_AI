@@ -12,6 +12,13 @@ class NavItem {
   const NavItem(this.icon, this.label);
 }
 
+/// Navigation callback shared by all dashboard portals.
+///
+/// The optional [tab] lets a page request a specific section on the target
+/// page (the admin Overview opens User Management on its System Activity tab)
+/// without adding a new navigation item.
+typedef DashboardNavigate = void Function(int index, {int? tab});
+
 // Shared sidebar and topbar layout for dashboard portals.
 class DashboardShell extends ConsumerStatefulWidget {
   final String brandSubtitle;
@@ -20,17 +27,24 @@ class DashboardShell extends ConsumerStatefulWidget {
   final String footerText;
   final List<NavItem> items;
   final List<String> titles;
-  final Widget sidebarCard;
+
+  /// Optional one-line context shown under each portal's page title.
+  /// Portals that do not supply it keep the original header text.
+  final List<String>? pageDescriptions;
+
   final IconData userIcon;
   final String userName;
   final String userRole;
 
-  final Widget Function(
-    BuildContext context,
-    int index,
-    void Function(int) goTo,
-  )
+  final Widget Function(BuildContext context, int index, DashboardNavigate goTo)
   pageBuilder;
+
+  /// Explicit admin presentation flag. Navigation labels are user-facing copy
+  /// and must not be used as a role probe.
+  final bool adminMode;
+
+  /// Optional hook invoked whenever the shell changes page.
+  final void Function(int index, {int? tab})? onNavigate;
 
   const DashboardShell({
     super.key,
@@ -40,11 +54,13 @@ class DashboardShell extends ConsumerStatefulWidget {
     required this.footerText,
     required this.items,
     required this.titles,
-    required this.sidebarCard,
+    this.pageDescriptions,
     required this.userIcon,
     required this.userName,
     required this.userRole,
     required this.pageBuilder,
+    this.adminMode = false,
+    this.onNavigate,
   });
 
   @override
@@ -56,12 +72,14 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
 
   final _scaffoldKey = GlobalKey<ScaffoldState>();
 
-  void _goTo(int i) {
+  void _goTo(int i, {int? tab}) {
     if (i < 0 || i >= widget.items.length) return;
 
     setState(() {
       _index = i;
     });
+
+    widget.onNavigate?.call(i, tab: tab);
 
     if (_scaffoldKey.currentState?.isDrawerOpen ?? false) {
       Navigator.of(context).pop();
@@ -80,9 +98,12 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
 
   Widget _appearanceButton(Pal p) {
     final currentMode = ref.watch(themeProvider);
+    final selectedAccent = widget.adminMode && p.dark
+        ? AppColors.gold
+        : AppColors.violet;
 
     return PopupMenuButton<ThemeMode>(
-      tooltip: 'Appearance settings',
+      tooltip: 'Appearance Settings',
       initialValue: currentMode,
       icon: Icon(Icons.palette_outlined, color: p.text),
       onSelected: (mode) {
@@ -91,21 +112,24 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
       itemBuilder: (context) => [
         _appearanceItem(
           ThemeMode.light,
-          'Light mode',
+          'Light Mode',
           Icons.light_mode_outlined,
           currentMode,
+          selectedAccent,
         ),
         _appearanceItem(
           ThemeMode.dark,
-          'Dark mode',
+          'Dark Mode',
           Icons.dark_mode_outlined,
           currentMode,
+          selectedAccent,
         ),
         _appearanceItem(
           ThemeMode.system,
-          'System default',
+          'System Default',
           Icons.settings_suggest_outlined,
           currentMode,
+          selectedAccent,
         ),
       ],
     );
@@ -116,6 +140,7 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
     String label,
     IconData icon,
     ThemeMode currentMode,
+    Color selectedAccent,
   ) {
     return PopupMenuItem<ThemeMode>(
       value: mode,
@@ -124,29 +149,42 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
           Icon(
             icon,
             size: 19,
-            color: currentMode == mode ? AppColors.violet : null,
+            color: currentMode == mode ? selectedAccent : null,
           ),
           const SizedBox(width: 10),
           Expanded(child: Text(label)),
           if (currentMode == mode)
-            const Icon(Icons.check, size: 18, color: AppColors.violet),
+            Icon(Icons.check, size: 18, color: selectedAccent),
         ],
       ),
     );
   }
 
-  Widget _sidebar() {
+  /// Resolves a stored avatar path against the API base URL for the header
+  /// identity, which remains visible in every portal.
+  String? _profileImageUrl(String? picturePath) {
+    if (picturePath == null || picturePath.isEmpty) return null;
+    if (picturePath.startsWith('http://') ||
+        picturePath.startsWith('https://')) {
+      return picturePath;
+    }
+    return Uri.parse(CacaoApi.client.options.baseUrl)
+        .resolve(picturePath)
+        .toString();
+  }
+
+  Widget _sidebar({required bool admin}) {
     final p = Pal.of(context);
 
     return Container(
-      width: 270,
+      width: 272,
       color: p.sidebar,
       child: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
               child: Row(
                 children: [
                   Image.asset(
@@ -160,14 +198,14 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         RichText(
-                          text: const TextSpan(
+                          text: TextSpan(
                             style: TextStyle(
-                              fontSize: 17,
+                              fontSize: admin ? 16 : 17,
                               fontWeight: FontWeight.w800,
                               color: Colors.white,
                             ),
                             children: [
-                              TextSpan(text: 'Cacao'),
+                              const TextSpan(text: 'Cacao'),
                               TextSpan(
                                 text: 'GradeAI',
                                 style: TextStyle(color: AppColors.gold),
@@ -190,8 +228,10 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
               ),
             ),
 
+            if (admin) const Divider(height: 1, color: Color(0x1FFFFFFF)),
+
             Padding(
-              padding: const EdgeInsets.fromLTRB(22, 6, 22, 8),
+              padding: const EdgeInsets.fromLTRB(22, 14, 22, 6),
               child: Text(
                 widget.sectionLabel,
                 style: const TextStyle(
@@ -205,54 +245,50 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
 
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
                 children: [
                   for (var i = 0; i < widget.items.length; i++)
                     _NavTile(
                       item: widget.items[i],
                       active: i == _index,
+                      admin: admin,
                       onTap: () => _goTo(i),
                     ),
                 ],
               ),
             ),
 
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: widget.sidebarCard,
-            ),
+            // Footer actions stay bottom-aligned. The admin portal keeps its
+            // subtle divider; the farmer portal keeps its portal label below.
+            if (admin) const Divider(height: 1, color: Color(0x1FFFFFFF)),
 
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-              child: _NavTile(
-                item: const NavItem(Icons.home_outlined, 'Back to Home'),
-                active: false,
-                onTap: () {
-                  Navigator.of(context).popUntil((route) => route.isFirst);
-                },
+              padding: EdgeInsets.fromLTRB(
+                12,
+                admin ? 8 : 0,
+                12,
+                admin ? 14 : 8,
               ),
-            ),
-
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
               child: _NavTile(
                 item: const NavItem(Icons.logout, 'Log out'),
                 active: false,
+                admin: admin,
                 onTap: _signOut,
               ),
             ),
 
-            Padding(
-              padding: const EdgeInsets.fromLTRB(22, 10, 22, 16),
-              child: Text(
-                widget.footerText,
-                style: const TextStyle(
-                  fontSize: 9,
-                  letterSpacing: 1,
-                  color: Colors.white54,
+            if (!admin)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(22, 10, 22, 16),
+                child: Text(
+                  widget.footerText,
+                  style: const TextStyle(
+                    fontSize: 9,
+                    letterSpacing: 1,
+                    color: Colors.white54,
+                  ),
                 ),
               ),
-            ),
           ],
         ),
       ),
@@ -265,28 +301,83 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
     final wide = MediaQuery.of(context).size.width >= 960;
     final p = Pal.of(context);
     final dark = p.dark;
+    // Keep the admin workspace visually distinct without changing other portals.
+    final isAdmin = widget.adminMode;
 
     final pageTitle = widget.titles.isEmpty
         ? widget.breadcrumb
         : widget.titles[_index.clamp(0, widget.titles.length - 1)];
-    final picturePath = currentUser?.profilePicture;
+    final descriptions = widget.pageDescriptions;
+    final description =
+        descriptions != null && _index >= 0 && _index < descriptions.length
+        ? descriptions[_index]
+        : '';
+    final pictureUrl = _profileImageUrl(currentUser?.profilePicture);
 
-    final pictureUrl = picturePath == null || picturePath.isEmpty
-        ? null
-        : picturePath.startsWith('http://') ||
-              picturePath.startsWith('https://')
-        ? picturePath
-        : Uri.parse(CacaoApi.client.options.baseUrl)
-              .resolve(picturePath)
-              .toString();
+    // The admin portal's profile control opens its own page; other portals
+    // keep the original read-only header identity.
+    final profileIndex = isAdmin
+        ? widget.items.indexWhere((item) => item.label == 'Account Settings')
+        : -1;
+    final screenWidth = MediaQuery.of(context).size.width;
+    final identity = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        CircleAvatar(
+          radius: isAdmin ? 17 : 18,
+          backgroundColor: AppColors.violet,
+          backgroundImage: pictureUrl != null ? NetworkImage(pictureUrl) : null,
+          child: pictureUrl == null
+              ? Icon(widget.userIcon, size: 18, color: Colors.white)
+              : null,
+        ),
+        // The admin top bar slots this identity into a fixed 46px control, so
+        // it stays as a compact avatar there; other portals keep the full name.
+        if (screenWidth >= 600 && profileIndex < 0) ...[
+          const SizedBox(width: 10),
+          Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                currentUser?.name ?? widget.userName,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: p.text,
+                ),
+              ),
+              Text(
+                widget.userRole,
+                style: TextStyle(fontSize: 11, color: p.muted),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+
     final main = Container(
       decoration: BoxDecoration(
         color: p.background,
+        // Keep the agricultural identity, but wash the image with a strong
+        // cream veil in the admin workspace so cards, tables, and text stay
+        // the visual focus. Other portals keep their existing treatment.
         image: DecorationImage(
           image: const AssetImage('assets/images/cacao-landing-bg.png'),
           fit: BoxFit.cover,
           colorFilter: ColorFilter.mode(
-            dark ? const Color(0xC017110E) : const Color(0xB0FBF6EF),
+            isAdmin
+                ? (dark
+                      ? const Color(0x8517110E)
+                      : p.cocoa
+                      ? const Color(0xB01D0E09)
+                      : const Color(0xEBFBF8F2))
+                : (dark
+                      ? const Color(0x8517110E)
+                      : p.cocoa
+                      ? const Color(0xB01D0E09)
+                      : const Color(0x90FBF6EF)),
             BlendMode.srcOver,
           ),
         ),
@@ -295,11 +386,15 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
         children: [
           // Topbar
           Container(
-            height: 76,
-            padding: const EdgeInsets.symmetric(horizontal: 20),
+            height: isAdmin ? (screenWidth < 1100 ? 76 : 80) : 72,
+            padding: EdgeInsets.symmetric(
+              horizontal: isAdmin ? (screenWidth < 1100 ? 16 : 28) : 28,
+            ),
             decoration: BoxDecoration(
-              color: p.card.withValues(alpha: 0.96),
-              border: Border(bottom: BorderSide(color: p.border)),
+              color: isAdmin ? p.card : p.card.withValues(alpha: 0.96),
+              border: Border(
+                bottom: BorderSide(color: p.border.withValues(alpha: 0.75)),
+              ),
             ),
             child: Row(
               children: [
@@ -318,58 +413,57 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
                     children: [
                       Text(
                         widget.breadcrumb,
-                        style: TextStyle(fontSize: 11, color: p.muted),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: isAdmin ? 10.5 : 11,
+                          letterSpacing: isAdmin ? 0.1 : 0,
+                          color: p.muted,
+                        ),
                       ),
                       Text(
                         pageTitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 20,
+                          fontSize: isAdmin
+                              ? (screenWidth < 1100 ? 17 : 19)
+                              : 20,
                           fontWeight: FontWeight.w800,
                           color: p.text,
                         ),
                       ),
-                    ],
-                  ),
-                ),
-
-                _appearanceButton(p),
-
-                const SizedBox(width: 6),
-
-                CircleAvatar(
-                  radius: 18,
-                  backgroundColor: AppColors.violet,
-                  backgroundImage: pictureUrl != null
-                      ? NetworkImage(pictureUrl)
-                      : null,
-                  child: pictureUrl == null
-                      ? Icon(widget.userIcon, size: 18, color: Colors.white)
-                      : null,
-                ),
-
-                if (MediaQuery.of(context).size.width >= 600) ...[
-                  const SizedBox(width: 10),
-                  Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        currentUser?.name ?? widget.userName,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          color: p.text,
+                      if (description.isNotEmpty)
+                        Text(
+                          description,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 11, color: p.muted),
                         ),
-                      ),
-                      Text(
-                        widget.userRole,
-                        style: TextStyle(fontSize: 11, color: p.muted),
-                      ),
                     ],
                   ),
-                ],
+                ),
+
+                SizedBox(width: 46, height: 46, child: _appearanceButton(p)),
+
+                const SizedBox(width: 4),
+
+                if (profileIndex >= 0)
+                  Tooltip(
+                    message: 'Open Account Settings',
+                    child: SizedBox(
+                      width: 46,
+                      height: 46,
+                      child: InkWell(
+                        onTap: () => _goTo(profileIndex),
+                        borderRadius: BorderRadius.circular(12),
+                        hoverColor: p.soft.withValues(alpha: 0.6),
+                        child: Center(child: identity),
+                      ),
+                    ),
+                  )
+                else
+                  identity,
               ],
             ),
           ),
@@ -378,12 +472,16 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
           Expanded(
             child: SingleChildScrollView(
               padding: EdgeInsets.symmetric(
-                horizontal: MediaQuery.of(context).size.width < 600 ? 16 : 40,
-                vertical: 32,
+                horizontal: screenWidth < 600
+                    ? 16
+                    : isAdmin
+                    ? (screenWidth < 1100 ? 24 : 36)
+                    : 40,
+                vertical: isAdmin ? 24 : 32,
               ),
               child: Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 1280),
+                  constraints: BoxConstraints(maxWidth: isAdmin ? 1500 : 1280),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -411,12 +509,17 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
 
     return Scaffold(
       key: _scaffoldKey,
-      drawer: wide ? null : Drawer(width: 270, child: _sidebar()),
+      drawer: wide
+          ? null
+          : Drawer(
+              width: isAdmin ? 272 : 270,
+              child: _sidebar(admin: isAdmin),
+            ),
       bottomNavigationBar: wide ? null : _bottomNav(p),
       body: wide
           ? Row(
               children: [
-                _sidebar(),
+                _sidebar(admin: isAdmin),
                 Expanded(child: main),
               ],
             )
@@ -430,7 +533,7 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
       return const SizedBox.shrink();
     }
 
-    final crowded = widget.items.length > 5;
+    final crowded = widget.items.length >= 5;
 
     return Container(
       decoration: BoxDecoration(
@@ -464,106 +567,80 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
 class _NavTile extends StatelessWidget {
   final NavItem item;
   final bool active;
+  final bool admin;
   final VoidCallback onTap;
 
   const _NavTile({
     required this.item,
     required this.active,
     required this.onTap,
+    this.admin = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    final radius = Radius.circular(admin ? 10 : 12);
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
-      child: Material(
-        color: active
-            ? Colors.white.withValues(alpha: 0.12)
-            : Colors.transparent,
-        borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            child: Row(
-              children: [
-                Icon(
-                  item.icon,
-                  size: 20,
-                  color: active ? AppColors.gold : Colors.white70,
-                ),
-
-                const SizedBox(width: 12),
-
-                Expanded(
-                  child: Text(
-                    item.label,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: active ? FontWeight.w800 : FontWeight.w600,
-                      color: active ? Colors.white : Colors.white70,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// Small information card in the sidebar.
-class SidebarInfoCard extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String body;
-
-  const SidebarInfoCard({
-    super.key,
-    required this.icon,
-    required this.title,
-    required this.body,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Stack(
         children: [
-          Icon(icon, color: AppColors.gold, size: 20),
+          Material(
+            color: admin
+                ? (active
+                      ? AppColors.gold.withValues(alpha: 0.14)
+                      : Colors.transparent)
+                : (active
+                      ? Colors.white.withValues(alpha: 0.12)
+                      : Colors.transparent),
+            borderRadius: BorderRadius.all(radius),
+            child: InkWell(
+              borderRadius: BorderRadius.all(radius),
+              hoverColor: admin ? Colors.white.withValues(alpha: 0.06) : null,
+              focusColor: admin ? Colors.white.withValues(alpha: 0.08) : null,
+              onTap: onTap,
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                child: Row(
+                  children: [
+                    Icon(
+                      item.icon,
+                      size: admin ? 19 : 20,
+                      color: active ? AppColors.gold : Colors.white70,
+                    ),
 
-          const SizedBox(height: 6),
+                    const SizedBox(width: 12),
 
-          Text(
-            title,
-            style: const TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.w800,
-              fontSize: 12.5,
+                    Expanded(
+                      child: Text(
+                        item.label,
+                        style: TextStyle(
+                          fontSize: admin ? 13 : 13.5,
+                          fontWeight: active
+                              ? FontWeight.w700
+                              : FontWeight.w600,
+                          color: active ? Colors.white : Colors.white70,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
-
-          const SizedBox(height: 3),
-
-          Text(
-            body,
-            style: const TextStyle(
-              color: Colors.white70,
-              fontSize: 11,
-              height: 1.5,
+          if (admin && active)
+            Positioned(
+              left: 0,
+              top: 9,
+              bottom: 9,
+              child: Container(
+                width: 3,
+                decoration: BoxDecoration(
+                  color: AppColors.gold,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
             ),
-          ),
         ],
       ),
     );

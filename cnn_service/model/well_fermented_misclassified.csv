@@ -1,0 +1,17 @@
+filename,actual_class,predicted_class,predicted_confidence_percent,well_fermented_probability_percent,filepath
+00004.jpg,well_fermented,partially_fermented,98.9,0.99,cnn_service\dataset\test\well_fermented\00004.jpg
+00008.jpg,well_fermented,over_fermented,79.06,20.64,cnn_service\dataset\test\well_fermented\00008.jpg
+00009.jpg,well_fermented,over_fermented,95.36,4.55,cnn_service\dataset\test\well_fermented\00009.jpg
+00022.jpg,well_fermented,partially_fermented,84.63,14.82,cnn_service\dataset\test\well_fermented\00022.jpg
+00023.jpg,well_fermented,partially_fermented,78.52,21.32,cnn_service\dataset\test\well_fermented\00023.jpg
+00024.jpg,well_fermented,over_fermented,58.65,41.33,cnn_service\dataset\test\well_fermented\00024.jpg
+00026.jpg,well_fermented,over_fermented,99.88,0.12,cnn_service\dataset\test\well_fermented\00026.jpg
+00027.jpg,well_fermented,partially_fermented,66.68,32.55,cnn_service\dataset\test\well_fermented\00027.jpg
+00028.jpg,well_fermented,over_fermented,86.39,13.59,cnn_service\dataset\test\well_fermented\00028.jpg
+00029.jpg,well_fermented,over_fermented,80.23,19.77,cnn_service\dataset\test\well_fermented\00029.jpg
+00030.jpg,well_fermented,over_fermented,99.47,0.46,cnn_service\dataset\test\well_fermented\00030.jpg
+00037.jpg,well_fermented,over_fermented,91.28,8.72,cnn_service\dataset\test\well_fermented\00037.jpg
+00038.jpg,well_fermented,over_fermented,99.87,0.13,cnn_service\dataset\test\well_fermented\00038.jpg
+00039.jpg,well_fermented,partially_fermented,96.38,3.18,cnn_service\dataset\test\well_fermented\00039.jpg
+00040.jpg,well_fermented,over_fermented,93.34,6.66,cnn_service\dataset\test\well_fermented\00040.jpg
+00043.jpg,well_fermented,partially_fermented,96.05,3.62,cnn_service\dataset\test\well_fermented\00043.jpg

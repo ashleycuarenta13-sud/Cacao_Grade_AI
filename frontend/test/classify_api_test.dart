@@ -32,15 +32,17 @@ void main() {
 
     CacaoApi.client = fakeBackend((request) async {
       seen = request;
-      return http.Response(jsonEncode(payload), 200,
-          headers: {'content-type': 'application/json'});
+      return http.Response(
+        jsonEncode(payload),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
     });
 
     final result = await CacaoApi.classify(
       bytes: Uint8List.fromList([1, 2, 3, 4]),
       fileName: 'cut-test.png',
       batchName: 'North Plot 001',
-      notes: 'Harvested after six days.',
     );
 
     // The payload the result screen renders.
@@ -63,14 +65,52 @@ void main() {
     expect(wire, contains('content-type: image/png'));
     expect(body, contains('filename="cut-test.png"'));
     expect(body, contains('North Plot 001'));
-    expect(body, contains('Harvested after six days.'));
     expect(body, contains('cut-test.png'));
+    expect(body, isNot(contains('name="notes"')));
+    expect(body, isNot(contains('name="quality_notes"')));
+  });
+
+  test('analyze posts the photo and batch name without manual notes', () async {
+    http.Request? seen;
+
+    CacaoApi.client = fakeBackend((request) async {
+      seen = request;
+      return http.Response(
+        jsonEncode({
+          'status': 'success',
+          'draft_id': 'draft-123',
+          'quality_notes': 'AI observation',
+        }),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    });
+
+    final result = await CacaoApi.analyze(
+      bytes: Uint8List.fromList([1, 2, 3, 4]),
+      fileName: 'cut-test.jpg',
+      batchName: 'North Plot 002',
+    );
+
+    expect(result['draft_id'], 'draft-123');
+    expect(seen, isNotNull);
+    expect(seen!.url.path, '/api/analyze');
+
+    final body = utf8.decode(seen!.bodyBytes);
+    expect(body, contains('North Plot 002'));
+    expect(body, contains('name="batch_name"'));
+    expect(body, isNot(contains('name="notes"')));
+    expect(body, isNot(contains('name="quality_notes"')));
   });
 
   test('classify surfaces the backend error and its status code', () async {
-    CacaoApi.client = fakeBackend((request) async => http.Response(
-        jsonEncode({'detail': 'Session expired or not logged in.'}), 401,
-        headers: {'content-type': 'application/json'}));
+    CacaoApi.client = fakeBackend(
+      (request) async => http.Response(
+        jsonEncode({'detail': 'Session expired or not logged in.'}),
+        401,
+        headers: {'content-type': 'application/json'},
+      ),
+    );
 
     await expectLater(
       CacaoApi.classify(
@@ -78,26 +118,35 @@ void main() {
         fileName: 'a.jpg',
         batchName: 'x',
       ),
-      throwsA(isA<ApiException>()
-          .having((e) => e.message, 'message', 'Session expired or not logged in.')
-          .having((e) => e.statusCode, 'statusCode', 401)),
-    );
-  });
-
-  test('classify reports an unreachable backend instead of failing silently',
-      () async {
-    CacaoApi.client =
-        fakeBackend((request) async => throw http.ClientException('down'));
-
-    await expectLater(
-      CacaoApi.classify(
-        bytes: Uint8List.fromList([9]),
-        fileName: 'a.jpg',
-        batchName: 'x',
+      throwsA(
+        isA<ApiException>()
+            .having(
+              (e) => e.message,
+              'message',
+              'Session expired or not logged in.',
+            )
+            .having((e) => e.statusCode, 'statusCode', 401),
       ),
-      throwsA(isA<ApiException>()),
     );
   });
+
+  test(
+    'classify reports an unreachable backend instead of failing silently',
+    () async {
+      CacaoApi.client = fakeBackend(
+        (request) async => throw http.ClientException('down'),
+      );
+
+      await expectLater(
+        CacaoApi.classify(
+          bytes: Uint8List.fromList([9]),
+          fileName: 'a.jpg',
+          batchName: 'x',
+        ),
+        throwsA(isA<ApiException>()),
+      );
+    },
+  );
 
   test('the part content type follows the file extension', () async {
     Future<String> send(String fileName) async {
@@ -105,8 +154,11 @@ void main() {
 
       CacaoApi.client = fakeBackend((request) async {
         bodyBytes = request.bodyBytes;
-        return http.Response(jsonEncode(payload), 200,
-            headers: {'content-type': 'application/json'});
+        return http.Response(
+          jsonEncode(payload),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
       });
 
       await CacaoApi.classify(
@@ -118,9 +170,13 @@ void main() {
       return utf8.decode(bodyBytes!);
     }
 
-    expect(await send('beans.PNG').then((b) => b.toLowerCase()),
-        contains('content-type: image/png'));
-    expect(await send('beans.jpg').then((b) => b.toLowerCase()),
-        contains('content-type: image/jpeg'));
+    expect(
+      await send('beans.PNG').then((b) => b.toLowerCase()),
+      contains('content-type: image/png'),
+    );
+    expect(
+      await send('beans.jpg').then((b) => b.toLowerCase()),
+      contains('content-type: image/jpeg'),
+    );
   });
 }

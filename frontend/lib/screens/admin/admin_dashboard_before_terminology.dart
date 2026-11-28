@@ -1,0 +1,4122 @@
+import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:intl/intl.dart';
+
+import 'package:cacao/models/models.dart';
+import 'package:cacao/providers/state.dart';
+import 'package:cacao/services/api_service.dart';
+import 'package:cacao/services/pick_image.dart';
+import 'package:cacao/theme.dart';
+import 'package:cacao/widgets/dashboard_shell.dart';
+import 'package:cacao/widgets/widgets.dart';
+
+class AdminDashboard extends ConsumerStatefulWidget {
+  final AppUser user;
+
+  const AdminDashboard({super.key, required this.user});
+
+  @override
+  ConsumerState<AdminDashboard> createState() => _AdminDashboardState();
+}
+
+class _AdminDashboardState extends ConsumerState<AdminDashboard> {
+  int _usersTab = 0;
+  int _usersTabRequest = 0;
+  bool _usersLoading = true;
+  Object? _usersError;
+  Future<void>? _usersFuture;
+  bool _refreshing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadUsers();
+    });
+  }
+
+  Future<void> _loadUsers({bool force = false}) {
+    final pending = _usersFuture;
+    if (!force && pending != null) return pending;
+
+    final future = refreshUsers(ref);
+    _usersFuture = future;
+    if (mounted) {
+      setState(() {
+        _usersLoading = true;
+        _usersError = null;
+      });
+    }
+
+    return future
+        .then(
+          (_) {
+            if (!mounted) return;
+            setState(() {
+              _usersLoading = false;
+              _usersError = null;
+            });
+          },
+          onError: (Object error) {
+            if (!mounted) return;
+            setState(() {
+              _usersLoading = false;
+              _usersError = error;
+            });
+          },
+        )
+        .whenComplete(() {
+          if (identical(_usersFuture, future)) _usersFuture = null;
+        });
+  }
+
+  Future<void> _refreshOverview() async {
+    if (_refreshing) return;
+    setState(() => _refreshing = true);
+
+    ref.invalidate(serverBatchesProvider);
+    ref.invalidate(trendsProvider);
+    ref.invalidate(adminActivitiesProvider);
+
+    try {
+      await Future.wait<void>([
+        _loadUsers(force: true),
+        ref.read(serverBatchesProvider.future).then((_) {}),
+        ref.read(trendsProvider.future).then((_) {}),
+        ref.read(adminActivitiesProvider.future).then((_) {}),
+      ]);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Some dashboard information could not be refreshed.'),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
+  }
+
+  void _onNavigate(int index, {int? tab}) {
+    if (index != 1) return;
+    setState(() {
+      _usersTab = tab ?? 0;
+      _usersTabRequest++;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Server-backed: every batch plus the backend's trend aggregation.
+    final batchesAsync = ref.watch(serverBatchesProvider);
+    final batches = batchesAsync.value ?? const <Batch>[];
+    final trendsAsync = ref.watch(trendsProvider);
+    final users = ref.watch(usersProvider);
+    final adminActivitiesAsync = ref.watch(adminActivitiesProvider);
+
+    return DashboardShell(
+      brandSubtitle: 'ADMIN PORTAL',
+      sectionLabel: 'ADMINISTRATION',
+      breadcrumb: 'Workspace / Administration',
+      footerText: 'CACAOGRADEAI · ADMINISTRATION',
+      adminMode: true,
+      userIcon: Icons.admin_panel_settings_outlined,
+      userName: widget.user.name,
+      userRole: widget.user.role,
+      onNavigate: _onNavigate,
+      items: const [
+        NavItem(Icons.dashboard_outlined, 'Dashboard Overview'),
+        NavItem(Icons.group_outlined, 'User Administration'),
+        NavItem(Icons.inventory_2_outlined, 'Batch Records Management'),
+        NavItem(Icons.biotech_outlined, 'Classification Records'),
+        NavItem(Icons.admin_panel_settings_outlined, 'Account Settings'),
+      ],
+      titles: const [
+        'Dashboard Overview',
+        'User Administration',
+        'Batch Records Management',
+        'Classification Records',
+        'Account Settings',
+      ],
+      pageDescriptions: const [
+        'System-wide summary of accounts, batch records, and assessment activity.',
+        'Administer user accounts and account status.',
+        'Review and monitor cacao batch records submitted by producers.',
+        'Monitor saved AI fermentation assessments and stage distribution.',
+        'Administrator account and security settings.',
+      ],
+      pageBuilder: (context, i, goTo) {
+        void viewBatch(Batch b) {
+          ref.read(activityProvider.notifier).log('Viewed batch', b.name);
+          showBatchDetailsDialog(context, b);
+        }
+
+        void viewClassification(Batch result) {
+          ref
+              .read(activityProvider.notifier)
+              .log('Viewed classification', result.name);
+          showClassificationDetailsDialog(
+            context,
+            result,
+            onOpenBatch: () => viewBatch(result),
+          );
+        }
+
+        switch (i) {
+          case 0:
+            return _Overview(
+              batchesAsync: batchesAsync,
+              trendsAsync: trendsAsync,
+              activitiesAsync: adminActivitiesAsync,
+              users: users,
+              usersLoading: _usersLoading,
+              usersError: _usersError,
+              refreshing: _refreshing,
+              onRefresh: _refreshOverview,
+              goTo: goTo,
+              onView: viewBatch,
+            );
+
+          case 1:
+            return _Users(
+              users: users,
+              loading: _usersLoading,
+              error: _usersError,
+              refresh: () => _loadUsers(force: true),
+              initialTab: _usersTab,
+              tabRequestRevision: _usersTabRequest,
+            );
+
+          case 2:
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (batchesAsync.isLoading)
+                  const SurfaceCard(child: EmptyNote('Loading batch records…'))
+                else if (batchesAsync.hasError)
+                  SurfaceCard(
+                    child: Column(
+                      children: [
+                        const EmptyNote('Unable to load batch records.'),
+                        TextButton(
+                          onPressed: () =>
+                              ref.invalidate(serverBatchesProvider),
+                          child: const Text('Try Again'),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  BatchBrowser(batches: batches, onView: viewBatch),
+              ],
+            );
+
+          case 3:
+            return _Classifications(
+              batches: batches,
+              loading: batchesAsync.isLoading,
+              error: batchesAsync.error,
+              onRetry: () => ref.invalidate(serverBatchesProvider),
+              onViewDetails: viewClassification,
+              onOpenBatch: viewBatch,
+            );
+
+          case 4:
+            return _Profile(user: widget.user);
+
+          default:
+            return _Profile(user: widget.user);
+        }
+      },
+    );
+  }
+}
+
+class _AdminMetricCard extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final String value;
+  final String caption;
+  final Color accent;
+
+  const _AdminMetricCard({
+    required this.label,
+    required this.icon,
+    required this.value,
+    required this.caption,
+    required this.accent,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    return SurfaceCard(
+      padding: const EdgeInsets.all(18),
+      child: SizedBox(
+        height: 138,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: .12),
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Icon(icon, color: accent, size: 19),
+                ),
+                const SizedBox(width: 13),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        label.toUpperCase(),
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: p.muted,
+                          fontSize: 10.5,
+                          letterSpacing: 0.6,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        value,
+                        style: TextStyle(
+                          color: p.text,
+                          fontSize: 26,
+                          height: 1,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const Spacer(),
+            SizedBox(
+              height: 32,
+              child: Text(
+                caption,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: p.muted, fontSize: 11.5, height: 1.3),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Overview extends StatelessWidget {
+  final AsyncValue<List<Batch>> batchesAsync;
+  final AsyncValue<Map<String, dynamic>> trendsAsync;
+  final AsyncValue<List<Map<String, dynamic>>> activitiesAsync;
+  final List<AppUser> users;
+  final bool usersLoading;
+  final Object? usersError;
+  final bool refreshing;
+  final VoidCallback onRefresh;
+  final DashboardNavigate goTo;
+  final void Function(Batch) onView;
+
+  const _Overview({
+    required this.batchesAsync,
+    required this.trendsAsync,
+    required this.activitiesAsync,
+    required this.users,
+    required this.usersLoading,
+    required this.usersError,
+    required this.refreshing,
+    required this.onRefresh,
+    required this.goTo,
+    required this.onView,
+  });
+
+  static String _metric(bool loading, bool hasError, int count) {
+    if (loading) return '…';
+    if (hasError) return '—';
+    return '$count';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final batches = batchesAsync.value ?? const <Batch>[];
+    final activities = activitiesAsync.value ?? const <Map<String, dynamic>>[];
+
+    final activeUsers = users.where((u) => u.status == 'Active').length;
+    final farmers = users.where((u) => u.roleKey == 'farmer').length;
+
+    final totalBatches = batches.length;
+    final denominator = totalBatches == 0 ? 1 : totalBatches;
+    final statuses = <String>{
+      'Pending',
+      'Classified',
+      'Verified',
+      'Flagged',
+      ...batches.map((b) => b.status),
+    }.toList()..sort();
+
+    Widget statusBar(String label, int count, Color color) {
+      final percent = totalBatches == 0
+          ? '0%'
+          : '${(count / denominator * 100).round()}%';
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    label,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: p.text,
+                    ),
+                  ),
+                ),
+                Text(
+                  '$count · $percent',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: p.text,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 7),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: LinearProgressIndicator(
+                value: (count / denominator).clamp(0.0, 1.0),
+                minHeight: 6,
+                color: color,
+                backgroundColor: p.soft,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    Widget refreshControl() {
+      final compact = MediaQuery.of(context).size.width < 600;
+      if (compact) {
+        return IconButton(
+          tooltip: refreshing ? 'Refreshing…' : 'Refresh Overview',
+          onPressed: refreshing ? null : onRefresh,
+          icon: refreshing
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.refresh, size: 18),
+        );
+      }
+      return OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: p.text,
+          side: BorderSide(color: p.border),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+        ),
+        onPressed: refreshing ? null : onRefresh,
+        icon: refreshing
+            ? const SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.refresh, size: 16),
+        label: Text(refreshing ? 'Refreshing…' : 'Refresh'),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
+          decoration: BoxDecoration(
+            color: p.hero,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: AppColors.gold.withValues(alpha: .20)),
+          ),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final inlineAction = box.maxWidth >= 760;
+              final action = FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.violet,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 13,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  textStyle: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                onPressed: () => goTo(1),
+                icon: const Icon(Icons.manage_accounts_outlined, size: 17),
+                label: const Text('Manage Accounts'),
+              );
+
+              final copy = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'SYSTEM ADMINISTRATION',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      letterSpacing: 1.2,
+                      color: AppColors.gold,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'System administration at a glance.',
+                    style: TextStyle(
+                      fontSize: 21,
+                      height: 1.2,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Oversee user accounts, cacao batch records, and assessment activity from one workspace.',
+                    style: TextStyle(
+                      color: Colors.white70,
+                      fontSize: 12.5,
+                      height: 1.5,
+                    ),
+                  ),
+                  if (!inlineAction) ...[const SizedBox(height: 16), action],
+                ],
+              );
+
+              if (!inlineAction) return copy;
+              return Row(
+                children: [
+                  Expanded(child: copy),
+                  const SizedBox(width: 24),
+                  action,
+                ],
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 24),
+        SectionHeading(
+          title: 'System Overview',
+          subtitle: 'Counts derived from server-backed records.',
+          trailing: refreshControl(),
+        ),
+        ResponsiveGrid(
+          minWidth: 210,
+          gap: 14,
+          children: [
+            _AdminMetricCard(
+              label: 'Registered Users',
+              icon: Icons.group_outlined,
+              value: _metric(usersLoading, usersError != null, users.length),
+              caption: 'Accounts in the directory',
+              accent: AppColors.violet,
+            ),
+            _AdminMetricCard(
+              label: 'Active Accounts',
+              icon: Icons.verified_user_outlined,
+              value: _metric(usersLoading, usersError != null, activeUsers),
+              caption: 'Accounts currently active',
+              accent: AppColors.green,
+            ),
+            _AdminMetricCard(
+              label: 'Registered Farmers',
+              icon: Icons.agriculture,
+              value: _metric(usersLoading, usersError != null, farmers),
+              caption: 'Producer accounts',
+              accent: AppColors.amber,
+            ),
+            _AdminMetricCard(
+              label: 'Total Batches',
+              icon: Icons.inventory_2_outlined,
+              value: _metric(
+                batchesAsync.isLoading,
+                batchesAsync.hasError,
+                totalBatches,
+              ),
+              caption: 'Batch records on file',
+              accent: AppColors.brown700,
+            ),
+          ],
+        ),
+        const SizedBox(height: 22),
+        ResponsiveGrid(
+          minWidth: 420,
+          gap: 14,
+          children: [
+            SurfaceCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SectionHeading(
+                    compact: true,
+                    title: 'Batch Status',
+                    subtitle: 'Status of batch records on file.',
+                  ),
+                  if (batchesAsync.isLoading)
+                    const EmptyNote('Loading batch status…')
+                  else if (batchesAsync.hasError)
+                    const EmptyNote('Batch status is unavailable right now.')
+                  else if (totalBatches == 0)
+                    const EmptyNote('No batch records are available yet.')
+                  else
+                    for (final status in statuses)
+                      statusBar(
+                        status,
+                        batches.where((b) => b.status == status).length,
+                        _statusColor(status),
+                      ),
+                ],
+              ),
+            ),
+            SurfaceCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SectionHeading(
+                    compact: true,
+                    title: 'System Activity',
+                    subtitle: 'Latest recorded administrative actions.',
+                    trailing: TextButton(
+                      onPressed: () => goTo(1, tab: 1),
+                      child: const Text('View All'),
+                    ),
+                  ),
+                  if (activitiesAsync.isLoading)
+                    const EmptyNote('Loading activity…')
+                  else if (activitiesAsync.hasError)
+                    const EmptyNote(
+                      'Activity records are unavailable right now.',
+                    )
+                  else
+                    _CentralActivityList(activities.take(4).toList()),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 22),
+        SurfaceCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SectionHeading(
+                compact: true,
+                title: 'Recent Batch Records',
+                subtitle: 'Recently submitted cacao batches.',
+                trailing: TextButton(
+                  onPressed: () => goTo(2),
+                  child: const Text('View All'),
+                ),
+              ),
+              if (batchesAsync.isLoading)
+                const EmptyNote('Loading recent batches…')
+              else if (batchesAsync.hasError)
+                const EmptyNote('Recent batches are unavailable right now.')
+              else if (batches.isEmpty)
+                const EmptyNote('No batch records available.')
+              else
+                for (final b in batches.take(5))
+                  _OverviewBatchTile(batch: b, onView: () => onView(b)),
+            ],
+          ),
+        ),
+        const SizedBox(height: 22),
+        _FermentationStageChart(trendsAsync: trendsAsync),
+      ],
+    );
+  }
+}
+
+class _OverviewBatchTile extends StatelessWidget {
+  final Batch batch;
+  final VoidCallback onView;
+
+  const _OverviewBatchTile({required this.batch, required this.onView});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    return InkWell(
+      onTap: onView,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: p.soft,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: p.border),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: p.card,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(
+                Icons.inventory_2_outlined,
+                size: 18,
+                color: p.accent,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    batch.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                      color: p.text,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    'ID ${batch.id}${batch.farmer.isEmpty ? '' : ' · ${batch.farmer}'}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 10.5, color: p.muted),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    '${batch.stageLabel} · ${fmtDateTime(batch.createdAt)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 10.5, color: p.muted),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                StatusBadge(batch.status),
+                const SizedBox(height: 6),
+                Text(
+                  'View Record',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    color: p.dark ? AppColors.gold : AppColors.violetDark,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FermentationStageChart extends StatelessWidget {
+  final AsyncValue<Map<String, dynamic>> trendsAsync;
+
+  const _FermentationStageChart({required this.trendsAsync});
+
+  static const _stageKeys = [
+    'unfermented',
+    'partially_fermented',
+    'well_fermented',
+    'over_fermented',
+  ];
+
+  static const _colors = [
+    AppColors.amber,
+    AppColors.brown700,
+    AppColors.green,
+    AppColors.red,
+  ];
+
+  static String _stageKey(dynamic raw) => '$raw'
+      .trim()
+      .toLowerCase()
+      .replaceAll('-', '_')
+      .replaceAll(RegExp(r'\s+'), '_');
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+
+    final rawStages = (trendsAsync.value?['stages'] as List? ?? const [])
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+    final counts = <String, int>{};
+    for (final stage in rawStages) {
+      final key = _stageKey(stage['stage']);
+      if (_stageKeys.contains(key)) {
+        counts[key] = (stage['count'] as num?)?.toInt() ?? 0;
+      }
+    }
+    final stages = _stageKeys
+        .map((key) => {'stage': key, 'count': counts[key] ?? 0})
+        .toList();
+    final values = stages
+        .map((stage) => (stage['count'] as int).toDouble())
+        .toList();
+    final total = values.fold<int>(0, (sum, value) => sum + value.toInt());
+    final highest = values.isEmpty
+        ? 0.0
+        : values.reduce((a, b) => a > b ? a : b);
+    final maxY = highest <= 0 ? 4.0 : (highest * 1.25).ceil().toDouble();
+    final interval = (maxY / 4).ceil().toDouble();
+
+    return SurfaceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SectionHeading(
+            compact: true,
+            title: 'Fermentation Stage Analytics',
+            subtitle: 'Distribution of assessed batches by fermentation stage.',
+          ),
+          if (trendsAsync.isLoading)
+            const EmptyNote('Loading stage analytics…')
+          else if (trendsAsync.hasError)
+            const EmptyNote('Stage analytics are unavailable right now.')
+          else if (total == 0)
+            const EmptyNote('No assessment results are available to chart yet.')
+          else ...[
+            const SizedBox(height: 8),
+            LayoutBuilder(
+              builder: (context, box) {
+                final compact = box.maxWidth < 420;
+                final rodWidth = compact ? 18.0 : 26.0;
+
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 900),
+                        child: SizedBox(
+                          height: compact ? 210 : 250,
+                          child: BarChart(
+                            BarChartData(
+                              maxY: maxY,
+                              minY: 0,
+                              alignment: BarChartAlignment.spaceAround,
+                              gridData: FlGridData(
+                                show: true,
+                                drawVerticalLine: false,
+                                horizontalInterval: interval,
+                                getDrawingHorizontalLine: (value) => FlLine(
+                                  color: p.border.withValues(alpha: .7),
+                                  strokeWidth: 1,
+                                  dashArray: [4, 4],
+                                ),
+                              ),
+                              borderData: FlBorderData(show: false),
+                              titlesData: FlTitlesData(
+                                topTitles: const AxisTitles(
+                                  sideTitles: SideTitles(showTitles: false),
+                                ),
+                                rightTitles: const AxisTitles(
+                                  sideTitles: SideTitles(showTitles: false),
+                                ),
+                                leftTitles: AxisTitles(
+                                  sideTitles: SideTitles(
+                                    showTitles: true,
+                                    reservedSize: 30,
+                                    interval: interval,
+                                    getTitlesWidget: (value, meta) => Text(
+                                      value.toInt().toString(),
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        color: p.muted,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                bottomTitles: AxisTitles(
+                                  sideTitles: SideTitles(
+                                    showTitles: true,
+                                    reservedSize: 44,
+                                    getTitlesWidget: (value, meta) {
+                                      final index = value.toInt();
+                                      if (index < 0 || index >= stages.length) {
+                                        return const SizedBox.shrink();
+                                      }
+                                      return Padding(
+                                        padding: const EdgeInsets.only(top: 9),
+                                        child: SizedBox(
+                                          width: compact ? 68 : 82,
+                                          child: Text(
+                                            stageName(
+                                              '${stages[index]['stage']}',
+                                            ),
+                                            maxLines: 2,
+                                            textAlign: TextAlign.center,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 9.5,
+                                              color: p.muted,
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ),
+                              barTouchData: BarTouchData(
+                                enabled: true,
+                                touchTooltipData: BarTouchTooltipData(
+                                  tooltipBorderRadius: BorderRadius.circular(
+                                    10,
+                                  ),
+                                  tooltipPadding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 8,
+                                  ),
+                                  tooltipMargin: 10,
+                                  fitInsideHorizontally: true,
+                                  fitInsideVertically: true,
+                                  getTooltipColor: (_) => p.dark
+                                      ? const Color(0xFF3A2A22)
+                                      : AppColors.brown800,
+                                  getTooltipItem:
+                                      (group, groupIndex, rod, rodIndex) {
+                                        return BarTooltipItem(
+                                          '${stageName('${stages[group.x]['stage']}')}\n${rod.toY.toInt()} batch records',
+                                          const TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 11,
+                                          ),
+                                        );
+                                      },
+                                ),
+                              ),
+                              barGroups: [
+                                for (var i = 0; i < stages.length; i++)
+                                  BarChartGroupData(
+                                    x: i,
+                                    barRods: [
+                                      BarChartRodData(
+                                        toY: values[i],
+                                        width: rodWidth,
+                                        color: _colors[i % _colors.length],
+                                        borderRadius:
+                                            const BorderRadius.vertical(
+                                              top: Radius.circular(6),
+                                            ),
+                                      ),
+                                    ],
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+Color _statusColor(String status) {
+  switch (status.toLowerCase()) {
+    case 'classified':
+    case 'verified':
+    case 'active':
+      return AppColors.green;
+    case 'flagged':
+    case 'inactive':
+      return AppColors.red;
+    default:
+      return AppColors.amber;
+  }
+}
+
+class _Users extends StatefulWidget {
+  final List<AppUser> users;
+  final bool loading;
+  final Object? error;
+  final Future<void> Function() refresh;
+  final int initialTab;
+  final int tabRequestRevision;
+
+  const _Users({
+    required this.users,
+    required this.loading,
+    required this.error,
+    required this.refresh,
+    required this.initialTab,
+    required this.tabRequestRevision,
+  });
+
+  @override
+  State<_Users> createState() => _UsersState();
+}
+
+class _UsersState extends State<_Users> {
+  String _q = '';
+  String _role = 'all';
+  String _status = 'all';
+  int _tabIndex = 0;
+  int? _busyId;
+  int _page = 0;
+
+  static const _pageSize = 8;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabIndex = widget.initialTab;
+  }
+
+  @override
+  void didUpdateWidget(covariant _Users oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.tabRequestRevision != oldWidget.tabRequestRevision) {
+      setState(() => _tabIndex = widget.initialTab);
+    }
+  }
+
+  Future<Map<String, dynamic>?> _farmerDialog({
+    AppUser? user,
+    required bool creating,
+  }) async {
+    final formKey = GlobalKey<FormState>();
+    final name = TextEditingController(text: user?.name ?? '');
+    final email = TextEditingController(text: user?.email ?? '');
+    final password = TextEditingController();
+    final contact = TextEditingController();
+    final address = TextEditingController();
+    final farmName = TextEditingController();
+    final farmLocation = TextEditingController();
+    final years = TextEditingController();
+
+    final result = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        titlePadding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+        contentPadding: const EdgeInsets.fromLTRB(24, 12, 24, 8),
+        actionsPadding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        title: Text(
+          creating ? 'Create User Account' : 'Edit User Account',
+          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+        ),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: SingleChildScrollView(
+            child: Form(
+              key: formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextFormField(
+                    controller: name,
+                    decoration: const InputDecoration(labelText: 'Full Name'),
+                    validator: (v) => v == null || v.trim().isEmpty
+                        ? 'Account name is required'
+                        : null,
+                  ),
+                  TextFormField(
+                    controller: email,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: const InputDecoration(
+                      labelText: 'Email Address',
+                    ),
+                    validator: (v) {
+                      if (v == null || !v.contains('@')) {
+                        return 'Enter a valid email address';
+                      }
+                      return null;
+                    },
+                  ),
+                  if (creating)
+                    TextFormField(
+                      controller: password,
+                      obscureText: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Temporary password (minimum 8 characters)',
+                      ),
+                      validator: (v) => v == null || v.length < 8
+                          ? 'Password must contain at least 8 characters'
+                          : null,
+                    ),
+                  TextField(
+                    controller: contact,
+                    decoration: const InputDecoration(
+                      labelText: 'Contact Number',
+                    ),
+                  ),
+                  TextField(
+                    controller: address,
+                    decoration: const InputDecoration(labelText: 'Address'),
+                  ),
+                  TextField(
+                    controller: farmName,
+                    decoration: const InputDecoration(labelText: 'Farm Name'),
+                  ),
+                  TextField(
+                    controller: farmLocation,
+                    decoration: const InputDecoration(
+                      labelText: 'Farm Location',
+                    ),
+                  ),
+                  TextField(
+                    controller: years,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Years of Farming Experience',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.violet,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            onPressed: () {
+              if (!formKey.currentState!.validate()) return;
+              Navigator.pop(dialogContext, {
+                'full_name': name.text.trim(),
+                'email': email.text.trim(),
+                'password': password.text,
+                'contact': contact.text.trim(),
+                'address': address.text.trim(),
+                'farm_name': farmName.text.trim(),
+                'farm_location': farmLocation.text.trim(),
+                'years_experience': years.text.trim().isEmpty
+                    ? null
+                    : int.tryParse(years.text.trim()),
+              });
+            },
+            child: Text(creating ? 'Create Account' : 'Save Changes'),
+          ),
+        ],
+      ),
+    );
+
+    name.dispose();
+    email.dispose();
+    password.dispose();
+    contact.dispose();
+    address.dispose();
+    farmName.dispose();
+    farmLocation.dispose();
+    years.dispose();
+    return result;
+  }
+
+  Future<void> _createFarmer() async {
+    final data = await _farmerDialog(creating: true);
+    if (data == null || !mounted) return;
+
+    setState(() => _busyId = -1);
+    try {
+      await CacaoApi.createFarmer(
+        fullName: data['full_name'] as String,
+        email: data['email'] as String,
+        password: data['password'] as String,
+        contact: data['contact'] as String,
+        address: data['address'] as String,
+        farmName: data['farm_name'] as String,
+        farmLocation: data['farm_location'] as String,
+        yearsExperience: data['years_experience'] as int?,
+      );
+      await widget.refresh();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('User account created successfully.')),
+      );
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _busyId = null);
+    }
+  }
+
+  Future<void> _editFarmer(AppUser user) async {
+    final id = int.tryParse(user.id);
+    if (id == null || user.roleKey != 'farmer') return;
+
+    final data = await _farmerDialog(user: user, creating: false);
+    if (data == null || !mounted) return;
+
+    setState(() => _busyId = id);
+    try {
+      data.remove('password');
+      await CacaoApi.updateFarmer(id, data);
+      await widget.refresh();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('User account updated successfully.')),
+      );
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _busyId = null);
+    }
+  }
+
+  Future<void> _toggleFarmerStatus(AppUser user) async {
+    final p = Pal.of(context);
+    final id = int.tryParse(user.id);
+    if (id == null || user.roleKey != 'farmer') return;
+
+    final activating = user.status != 'Active';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        titlePadding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+        contentPadding: const EdgeInsets.fromLTRB(24, 12, 24, 8),
+        actionsPadding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        title: Text(
+          activating ? 'Activate Account?' : 'Deactivate Account?',
+          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+        ),
+        content: SizedBox(
+          width: 380,
+          child: Text(
+            activating
+                ? 'Allow ${user.name} to access the system again?'
+                : 'Prevent ${user.name} from accessing the system? Existing records will be preserved.',
+            style: TextStyle(fontSize: 13, color: p.muted, height: 1.5),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: activating ? AppColors.green : AppColors.red,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(activating ? 'Activate Account' : 'Deactivate Account'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _busyId = id);
+    try {
+      await CacaoApi.setFarmerActive(id, activating);
+      await widget.refresh();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            activating
+                ? 'User account activated.'
+                : 'User account deactivated.',
+          ),
+        ),
+      );
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _busyId = null);
+    }
+  }
+
+  Widget _summaryCard(
+    String title,
+    int count,
+    IconData icon,
+    Color color,
+    Pal p,
+  ) {
+    return SurfaceCard(
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, size: 18, color: color),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11, color: p.muted),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '$count',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: p.text,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sectionTab(String label, IconData icon, int index, Pal p) {
+    final selected = _tabIndex == index;
+    return ChoiceChip(
+      avatar: Icon(icon, size: 16),
+      label: Text(label),
+      selected: selected,
+      showCheckmark: false,
+      onSelected: (_) => setState(() => _tabIndex = index),
+      backgroundColor: p.soft,
+      selectedColor: AppColors.violet.withValues(alpha: p.dark ? .30 : .14),
+      side: BorderSide(color: p.border),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      labelStyle: TextStyle(
+        fontSize: 12.5,
+        fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+        color: selected
+            ? (p.dark ? AppColors.gold : AppColors.violetDark)
+            : p.muted,
+      ),
+    );
+  }
+
+  Widget _actionCell(AppUser u, Pal p) {
+    if (_busyId == int.tryParse(u.id)) {
+      return const SizedBox(
+        width: 18,
+        height: 18,
+        child: CircularProgressIndicator(strokeWidth: 2),
+      );
+    }
+
+    final view = TextButton(
+      style: TextButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        minimumSize: const Size(0, 32),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      onPressed: () => showDetailsDialog(context, 'Account Information', [
+        DetailRow('Full Name', u.name),
+        DetailRow('Email Address', u.email),
+        DetailRow('Role', roleLabel(u.role)),
+        DetailRow('Status', u.status),
+        DetailRow('Account ID', u.id),
+      ]),
+      child: Text(
+        'View Details',
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: p.dark ? AppColors.gold : AppColors.violetDark,
+        ),
+      ),
+    );
+
+    if (u.roleKey != 'farmer') {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          view,
+          Text(
+            'Restricted',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 11, color: p.muted),
+          ),
+        ],
+      );
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        view,
+        PopupMenuButton<String>(
+          tooltip: 'Account Actions',
+          padding: EdgeInsets.zero,
+          iconSize: 18,
+          constraints: const BoxConstraints(),
+          icon: Icon(Icons.more_horiz, size: 18, color: p.muted),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          onSelected: (value) {
+            if (value == 'edit') _editFarmer(u);
+            if (value == 'toggle') _toggleFarmerStatus(u);
+          },
+          itemBuilder: (_) => [
+            PopupMenuItem<String>(
+              value: 'edit',
+              child: Row(
+                children: [
+                  Icon(Icons.edit_outlined, size: 17, color: p.muted),
+                  const SizedBox(width: 8),
+                  const Text('Edit Account', style: TextStyle(fontSize: 12.5)),
+                ],
+              ),
+            ),
+            PopupMenuItem<String>(
+              value: 'toggle',
+              child: Row(
+                children: [
+                  Icon(
+                    u.status == 'Active'
+                        ? Icons.person_off_outlined
+                        : Icons.person_add_alt_1_outlined,
+                    size: 17,
+                    color: p.muted,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    u.status == 'Active' ? 'Deactivate' : 'Activate',
+                    style: const TextStyle(fontSize: 12.5),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final list = widget.users.where((u) {
+      final q = _q.toLowerCase();
+      final matchesQuery =
+          q.isEmpty ||
+          u.name.toLowerCase().contains(q) ||
+          u.email.toLowerCase().contains(q) ||
+          u.id.toLowerCase().contains(q);
+      return matchesQuery &&
+          (_role == 'all' || u.roleKey == _role) &&
+          (_status == 'all' || u.status == _status);
+    }).toList();
+
+    final hasFilters =
+        _q.trim().isNotEmpty || _role != 'all' || _status != 'all';
+
+    final pageCount = (list.length / _pageSize).ceil().clamp(1, 1 << 30);
+    final effectivePage = _page.clamp(0, pageCount - 1);
+    final start = effectivePage * _pageSize;
+    final pageRows = list.skip(start).take(_pageSize).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ResponsiveGrid(
+          minWidth: 170,
+          gap: 12,
+          children: [
+            _summaryCard(
+              'Registered Users',
+              widget.users.length,
+              Icons.people_alt_outlined,
+              AppColors.violet,
+              p,
+            ),
+            _summaryCard(
+              'Active Accounts',
+              widget.users.where((u) => u.status == 'Active').length,
+              Icons.verified_user_outlined,
+              AppColors.green,
+              p,
+            ),
+            _summaryCard(
+              'Registered Farmers',
+              widget.users.where((u) => u.roleKey == 'farmer').length,
+              Icons.agriculture_outlined,
+              AppColors.amber,
+              p,
+            ),
+            _summaryCard(
+              'Administrators',
+              widget.users.where((u) => u.roleKey == 'admin').length,
+              Icons.admin_panel_settings_outlined,
+              AppColors.brown700,
+              p,
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        Wrap(
+          spacing: 10,
+          children: [
+            _sectionTab('User Accounts', Icons.people_alt_outlined, 0, p),
+            _sectionTab('Activity Log', Icons.history, 1, p),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (_tabIndex == 0)
+          SurfaceCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                LayoutBuilder(
+                  builder: (context, box) {
+                    final narrow = box.maxWidth < 900;
+                    return Wrap(
+                      spacing: 10,
+                      runSpacing: 12,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        SizedBox(
+                          width: narrow ? box.maxWidth : 320,
+                          height: 46,
+                          child: TextField(
+                            onChanged: (v) => setState(() {
+                              _q = v;
+                              _page = 0;
+                            }),
+                            decoration: InputDecoration(
+                              prefixIcon: const Icon(Icons.search, size: 19),
+                              hintText: 'Search account name, email, or ID',
+                              isDense: true,
+                              filled: true,
+                              fillColor: p.soft.withValues(alpha: .55),
+                              contentPadding: const EdgeInsets.symmetric(
+                                vertical: 13,
+                                horizontal: 14,
+                              ),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10),
+                                borderSide: BorderSide(color: p.border),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10),
+                                borderSide: BorderSide(color: p.border),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10),
+                                borderSide: BorderSide(
+                                  color: AppColors.violet,
+                                  width: 1.5,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        SizedBox(
+                          width: narrow ? box.maxWidth : 190,
+                          height: 46,
+                          child: DropdownButtonFormField<String>(
+                            initialValue: _role,
+                            isDense: true,
+                            isExpanded: true,
+                            decoration: InputDecoration(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                              ),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10),
+                                borderSide: BorderSide(color: p.border),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10),
+                                borderSide: BorderSide(color: p.border),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10),
+                                borderSide: const BorderSide(
+                                  color: AppColors.violet,
+                                  width: 1.5,
+                                ),
+                              ),
+                            ),
+                            items: const [
+                              DropdownMenuItem(
+                                value: 'all',
+                                child: Text('All Roles'),
+                              ),
+                              DropdownMenuItem(
+                                value: 'farmer',
+                                child: Text('Producer'),
+                              ),
+                              DropdownMenuItem(
+                                value: 'admin',
+                                child: Text('Administrator'),
+                              ),
+                            ],
+                            onChanged: (v) => setState(() {
+                              _role = v ?? 'all';
+                              _page = 0;
+                            }),
+                          ),
+                        ),
+                        SizedBox(
+                          width: narrow ? box.maxWidth : 150,
+                          height: 46,
+                          child: DropdownButtonFormField<String>(
+                            initialValue: _status,
+                            isDense: true,
+                            isExpanded: true,
+                            decoration: InputDecoration(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                              ),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10),
+                                borderSide: BorderSide(color: p.border),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10),
+                                borderSide: BorderSide(color: p.border),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10),
+                                borderSide: const BorderSide(
+                                  color: AppColors.violet,
+                                  width: 1.5,
+                                ),
+                              ),
+                            ),
+                            items: const [
+                              DropdownMenuItem(
+                                value: 'all',
+                                child: Text('All Statuses'),
+                              ),
+                              DropdownMenuItem(
+                                value: 'Active',
+                                child: Text('Active'),
+                              ),
+                              DropdownMenuItem(
+                                value: 'Inactive',
+                                child: Text('Inactive'),
+                              ),
+                            ],
+                            onChanged: (v) => setState(() {
+                              _status = v ?? 'all';
+                              _page = 0;
+                            }),
+                          ),
+                        ),
+                        if (hasFilters)
+                          SizedBox(
+                            height: 46,
+                            child: TextButton.icon(
+                              style: TextButton.styleFrom(
+                                foregroundColor: p.muted,
+                              ),
+                              onPressed: () => setState(() {
+                                _q = '';
+                                _role = 'all';
+                                _status = 'all';
+                                _page = 0;
+                              }),
+                              icon: const Icon(Icons.close, size: 15),
+                              label: const Text('Clear Filters'),
+                            ),
+                          ),
+                        SizedBox(
+                          width: 46,
+                          height: 46,
+                          child: IconButton(
+                            tooltip: 'Refresh Accounts',
+                            onPressed: widget.loading
+                                ? null
+                                : () => widget.refresh(),
+                            icon: const Icon(Icons.refresh, size: 18),
+                          ),
+                        ),
+                        FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.violet,
+                            foregroundColor: Colors.white,
+                            minimumSize: const Size(0, 46),
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            textStyle: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          onPressed: _busyId == null ? _createFarmer : null,
+                          icon: _busyId == -1
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Icon(Icons.person_add_alt_1, size: 17),
+                          label: const Text('Add User'),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+                const SizedBox(height: 16),
+                if (widget.loading)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 40),
+                    child: Center(
+                      child: Column(
+                        children: [
+                          SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                          SizedBox(height: 10),
+                          Text(
+                            'Loading accounts…',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else if (widget.error != null)
+                  Column(
+                    children: [
+                      EmptyNote('Unable to load accounts: ${widget.error}'),
+                      TextButton(
+                        onPressed: () => widget.refresh(),
+                        child: const Text('Try Again'),
+                      ),
+                    ],
+                  )
+                else if (list.isEmpty)
+                  EmptyNote(
+                    hasFilters
+                        ? 'No accounts match the current filters.'
+                        : 'No user records found.',
+                  )
+                else ...[
+                  LayoutBuilder(
+                    builder: (context, box) {
+                      const minTableWidth = 760.0;
+                      return SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: SizedBox(
+                          width: box.maxWidth < minTableWidth
+                              ? minTableWidth
+                              : box.maxWidth,
+                          child: DataTable(
+                            headingRowColor: WidgetStateProperty.all(p.soft),
+                            headingRowHeight: 44,
+                            dataRowMinHeight: 76,
+                            dataRowMaxHeight: 88,
+                            horizontalMargin: 18,
+                            columnSpacing: 16,
+                            border: TableBorder(
+                              horizontalInside: BorderSide(
+                                color: p.border.withValues(alpha: .7),
+                              ),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            headingTextStyle: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.6,
+                              color: p.muted,
+                            ),
+                            dataTextStyle: TextStyle(
+                              fontSize: 12,
+                              color: p.text,
+                            ),
+                            columns: [
+                              DataColumn(
+                                columnWidth: FlexColumnWidth(2.6),
+                                label: const Text('USER ACCOUNT'),
+                              ),
+                              DataColumn(
+                                columnWidth: FlexColumnWidth(3.0),
+                                label: const Text('EMAIL ADDRESS'),
+                              ),
+                              DataColumn(
+                                columnWidth: FlexColumnWidth(1.5),
+                                label: const Text('ROLE'),
+                              ),
+                              DataColumn(
+                                columnWidth: FlexColumnWidth(1.3),
+                                label: const Text(
+                                  'STATUS',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              DataColumn(
+                                columnWidth: FlexColumnWidth(2.0),
+                                headingRowAlignment: MainAxisAlignment.center,
+                                label: const Text(
+                                  'ACTIONS',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                            rows: [
+                              for (final u in pageRows)
+                                DataRow(
+                                  cells: [
+                                    DataCell(
+                                      SizedBox(
+                                        height: 40,
+                                        child: Row(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.center,
+                                          children: [
+                                            CircleAvatar(
+                                              radius: 15,
+                                              backgroundColor: AppColors.violet
+                                                  .withValues(alpha: .12),
+                                              child: Text(
+                                                u.name.trim().isEmpty
+                                                    ? '?'
+                                                    : u.name
+                                                          .trim()[0]
+                                                          .toUpperCase(),
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: p.dark
+                                                      ? AppColors.gold
+                                                      : AppColors.violetDark,
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 10),
+                                            Expanded(
+                                              child: Column(
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment.center,
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    u.name,
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                      fontSize: 12.5,
+                                                      color: p.text,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 2),
+                                                  Text(
+                                                    'ID ${u.id}',
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                      fontSize: 10.5,
+                                                      color: p.muted,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                    DataCell(
+                                      Text(
+                                        u.email,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: p.text,
+                                        ),
+                                      ),
+                                    ),
+                                    DataCell(
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 5,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.violet.withValues(
+                                            alpha: p.dark ? .20 : .10,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          roleLabel(u.role),
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                            color: p.dark
+                                                ? AppColors.gold
+                                                : AppColors.violetDark,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    DataCell(StatusBadge(u.status)),
+                                    DataCell(Center(child: _actionCell(u, p))),
+                                  ],
+                                ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                  if (list.length > _pageSize)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: LayoutBuilder(
+                        builder: (context, pagerBox) {
+                          final summary = Text(
+                            'Showing ${start + 1}–${start + pageRows.length} of ${list.length}',
+                            style: TextStyle(fontSize: 11.5, color: p.muted),
+                          );
+                          final controls = Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: 'Previous Page',
+                                icon: const Icon(Icons.chevron_left, size: 20),
+                                onPressed: effectivePage > 0
+                                    ? () => setState(
+                                        () => _page = effectivePage - 1,
+                                      )
+                                    : null,
+                              ),
+                              Text(
+                                '${effectivePage + 1} / $pageCount',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: p.text,
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Next Page',
+                                icon: const Icon(Icons.chevron_right, size: 20),
+                                onPressed: effectivePage < pageCount - 1
+                                    ? () => setState(
+                                        () => _page = effectivePage + 1,
+                                      )
+                                    : null,
+                              ),
+                            ],
+                          );
+
+                          if (pagerBox.maxWidth < 420) {
+                            return Wrap(
+                              alignment: WrapAlignment.end,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 4,
+                              runSpacing: 2,
+                              children: [summary, controls],
+                            );
+                          }
+
+                          return Row(
+                            children: [summary, const Spacer(), controls],
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              ],
+            ),
+          )
+        else
+          const _Activity(),
+      ],
+    );
+  }
+}
+
+class _Classifications extends StatefulWidget {
+  final List<Batch> batches;
+  final bool loading;
+  final Object? error;
+  final VoidCallback onRetry;
+  final void Function(Batch) onViewDetails;
+  final void Function(Batch) onOpenBatch;
+
+  const _Classifications({
+    required this.batches,
+    required this.loading,
+    required this.error,
+    required this.onRetry,
+    required this.onViewDetails,
+    required this.onOpenBatch,
+  });
+
+  @override
+  State<_Classifications> createState() => _ClassificationsState();
+}
+
+class _ClassificationsState extends State<_Classifications> {
+  String _q = '';
+  String _stage = 'all';
+  String _status = 'all';
+  String _confidence = 'all';
+  DateTime? _date;
+  int _page = 0;
+
+  static const _pageSize = 10;
+  static const _stageKeys = [
+    'unfermented',
+    'partially_fermented',
+    'well_fermented',
+    'over_fermented',
+  ];
+
+  static String _stageKey(String raw) => raw
+      .trim()
+      .toLowerCase()
+      .replaceAll('-', '_')
+      .replaceAll(RegExp(r'\s+'), '_');
+
+  static bool _isCompleted(Batch b) {
+    final status = b.status.trim().toLowerCase();
+    return b.recordCount > 0 &&
+        !{'pending', 'failed', 'unclassified'}.contains(status) &&
+        (b.stage ?? '').trim().isNotEmpty;
+  }
+
+  static bool _sameDay(DateTime? a, DateTime b) =>
+      a != null && a.year == b.year && a.month == b.month && a.day == b.day;
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date ?? DateTime.now(),
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _date = picked;
+      _page = 0;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+
+    final completed = widget.batches.where(_isCompleted).toList();
+    final counts = <String, int>{
+      for (final key in _stageKeys)
+        key: completed.where((b) => _stageKey(b.stage!) == key).length,
+    };
+    final statusOptions = <String>{...completed.map((b) => b.status)}.toList()
+      ..sort();
+    final hasFilters =
+        _q.trim().isNotEmpty ||
+        _stage != 'all' ||
+        _status != 'all' ||
+        _confidence != 'all' ||
+        _date != null;
+
+    final list = completed.where((b) {
+      final q = _q.toLowerCase();
+      final matchesQuery =
+          q.isEmpty ||
+          b.name.toLowerCase().contains(q) ||
+          b.id.toLowerCase().contains(q) ||
+          b.farmer.toLowerCase().contains(q);
+      final confidence = b.confidence;
+      final matchesConfidence = switch (_confidence) {
+        'high' => confidence != null && confidence >= .80,
+        'medium' => confidence != null && confidence >= .60 && confidence < .80,
+        'low' => confidence != null && confidence < .60,
+        _ => true,
+      };
+      return matchesQuery &&
+          (_stage == 'all' || _stageKey(b.stage!) == _stage) &&
+          (_status == 'all' || b.status == _status) &&
+          matchesConfidence &&
+          (_date == null || _sameDay(b.classifiedAt, _date!));
+    }).toList();
+
+    final pageCount = (list.length / _pageSize).ceil().clamp(1, 1 << 30);
+    final effectivePage = _page.clamp(0, pageCount - 1);
+    final start = effectivePage * _pageSize;
+    final rows = list.skip(start).take(_pageSize).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ResponsiveGrid(
+          minWidth: 200,
+          gap: 12,
+          children: [
+            _summaryCardTotal('Completed Classifications', completed.length, p),
+          ],
+        ),
+        const SizedBox(height: 14),
+        _ClassificationDistribution(counts: counts, total: completed.length),
+        const SizedBox(height: 18),
+        SurfaceCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              LayoutBuilder(
+                builder: (context, box) {
+                  final narrow = box.maxWidth < 860;
+                  return Wrap(
+                    spacing: 10,
+                    runSpacing: 12,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      SizedBox(
+                        width: narrow ? box.maxWidth : 250,
+                        height: 46,
+                        child: TextField(
+                          onChanged: (v) => setState(() {
+                            _q = v;
+                            _page = 0;
+                          }),
+                          decoration: InputDecoration(
+                            prefixIcon: const Icon(Icons.search, size: 19),
+                            hintText: 'Search batch name, ID, or producer',
+                            isDense: true,
+                            filled: true,
+                            fillColor: p.soft.withValues(alpha: .55),
+                            contentPadding: const EdgeInsets.symmetric(
+                              vertical: 13,
+                              horizontal: 14,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(color: p.border),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(color: p.border),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: const BorderSide(
+                                color: AppColors.violet,
+                                width: 1.5,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      SizedBox(
+                        width: narrow ? box.maxWidth : 175,
+                        height: 46,
+                        child: DropdownButtonFormField<String>(
+                          initialValue: _stage,
+                          isDense: true,
+                          isExpanded: true,
+                          decoration: InputDecoration(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(color: p.border),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(color: p.border),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: const BorderSide(
+                                color: AppColors.violet,
+                                width: 1.5,
+                              ),
+                            ),
+                          ),
+                          items: [
+                            const DropdownMenuItem(
+                              value: 'all',
+                              child: Text('All Stages'),
+                            ),
+                            for (final key in _stageKeys)
+                              DropdownMenuItem(
+                                value: key,
+                                child: Text(stageName(key)),
+                              ),
+                          ],
+                          onChanged: (v) => setState(() {
+                            _stage = v ?? 'all';
+                            _page = 0;
+                          }),
+                        ),
+                      ),
+                      SizedBox(
+                        width: narrow ? box.maxWidth : 150,
+                        height: 46,
+                        child: DropdownButtonFormField<String>(
+                          initialValue: _confidence,
+                          isDense: true,
+                          isExpanded: true,
+                          decoration: InputDecoration(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(color: p.border),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(color: p.border),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: const BorderSide(
+                                color: AppColors.violet,
+                                width: 1.5,
+                              ),
+                            ),
+                          ),
+                          items: const [
+                            DropdownMenuItem(
+                              value: 'all',
+                              child: Text('Any Confidence'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'high',
+                              child: Text('High (80%+)'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'medium',
+                              child: Text('60–79%'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'low',
+                              child: Text('Low (<60%)'),
+                            ),
+                          ],
+                          onChanged: (v) => setState(() {
+                            _confidence = v ?? 'all';
+                            _page = 0;
+                          }),
+                        ),
+                      ),
+                      SizedBox(
+                        width: narrow ? box.maxWidth : 145,
+                        height: 46,
+                        child: DropdownButtonFormField<String>(
+                          initialValue: statusOptions.contains(_status)
+                              ? _status
+                              : 'all',
+                          isDense: true,
+                          isExpanded: true,
+                          decoration: InputDecoration(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(color: p.border),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(color: p.border),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: const BorderSide(
+                                color: AppColors.violet,
+                                width: 1.5,
+                              ),
+                            ),
+                          ),
+                          items: [
+                            const DropdownMenuItem(
+                              value: 'all',
+                              child: Text('All Statuses'),
+                            ),
+                            for (final status in statusOptions)
+                              DropdownMenuItem(
+                                value: status,
+                                child: Text(status),
+                              ),
+                          ],
+                          onChanged: (v) => setState(() {
+                            _status = v ?? 'all';
+                            _page = 0;
+                          }),
+                        ),
+                      ),
+                      SizedBox(
+                        height: 46,
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: p.text,
+                            side: BorderSide(color: p.border),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          onPressed: _pickDate,
+                          icon: const Icon(Icons.date_range, size: 16),
+                          label: Text(
+                            _date == null ? 'Any Date' : fmtDate(_date!),
+                          ),
+                        ),
+                      ),
+                      if (hasFilters)
+                        SizedBox(
+                          height: 46,
+                          child: TextButton.icon(
+                            style: TextButton.styleFrom(
+                              foregroundColor: p.muted,
+                            ),
+                            onPressed: () => setState(() {
+                              _q = '';
+                              _stage = 'all';
+                              _status = 'all';
+                              _confidence = 'all';
+                              _date = null;
+                              _page = 0;
+                            }),
+                            icon: const Icon(Icons.close, size: 15),
+                            label: const Text('Clear Filters'),
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: 12),
+              if (widget.loading)
+                const EmptyNote('Loading assessment results…')
+              else if (widget.error != null)
+                Column(
+                  children: [
+                    EmptyNote('Unable to load results: ${widget.error}'),
+                    TextButton(
+                      onPressed: widget.onRetry,
+                      child: const Text('Try Again'),
+                    ),
+                  ],
+                )
+              else if (completed.isEmpty)
+                const EmptyNote(
+                  'No assessment results are available yet. Pending or unclassified batches are excluded.',
+                )
+              else if (rows.isEmpty)
+                const EmptyNote('No results match the current filters.')
+              else ...[
+                LayoutBuilder(
+                  builder: (context, box) {
+                    const minTableWidth = 1500.0;
+                    return SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: SizedBox(
+                        width: box.maxWidth < minTableWidth
+                            ? minTableWidth
+                            : box.maxWidth,
+                        child: DataTable(
+                          headingRowColor: WidgetStateProperty.all(p.soft),
+                          headingRowHeight: 44,
+                          dataRowMinHeight: 62,
+                          dataRowMaxHeight: 72,
+                          horizontalMargin: 14,
+                          columnSpacing: 12,
+                          border: TableBorder(
+                            horizontalInside: BorderSide(
+                              color: p.border.withValues(alpha: .7),
+                            ),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          headingTextStyle: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.6,
+                            color: p.muted,
+                          ),
+                          dataTextStyle: TextStyle(fontSize: 12, color: p.text),
+                          columns: const [
+                            DataColumn(
+                              columnWidth: FlexColumnWidth(2.1),
+                              label: Text('BATCH RECORD'),
+                            ),
+                            DataColumn(
+                              columnWidth: FlexColumnWidth(1.1),
+                              label: Text('BATCH ID'),
+                            ),
+                            DataColumn(
+                              columnWidth: FlexColumnWidth(1.4),
+                              label: Text('PRODUCER'),
+                            ),
+                            DataColumn(
+                              columnWidth: FlexColumnWidth(2.0),
+                              label: Text('PREDICTED STAGE'),
+                            ),
+                            DataColumn(
+                              columnWidth: FlexColumnWidth(1.6),
+                              headingRowAlignment: MainAxisAlignment.center,
+                              label: Text('CONFIDENCE'),
+                            ),
+                            DataColumn(
+                              columnWidth: FlexColumnWidth(2.0),
+                              label: Text('CLASSIFICATION DATE'),
+                            ),
+                            DataColumn(
+                              columnWidth: FlexColumnWidth(1.0),
+                              headingRowAlignment: MainAxisAlignment.center,
+                              label: Text('STATUS'),
+                            ),
+                            DataColumn(
+                              columnWidth: FlexColumnWidth(1.1),
+                              headingRowAlignment: MainAxisAlignment.center,
+                              label: Text('ACTIONS'),
+                            ),
+                          ],
+                          rows: rows.map((r) {
+                            return DataRow(
+                              cells: [
+                                DataCell(
+                                  Text(
+                                    r.name,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 12.5,
+                                      color: p.text,
+                                    ),
+                                  ),
+                                ),
+                                DataCell(
+                                  Text(
+                                    r.id.isEmpty ? '—' : r.id,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: p.muted,
+                                    ),
+                                  ),
+                                ),
+                                DataCell(
+                                  Text(
+                                    r.farmer.isEmpty ? 'Unassigned' : r.farmer,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(fontSize: 11.5),
+                                  ),
+                                ),
+                                DataCell(
+                                  Text(
+                                    stageName(r.stage!),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: p.dark
+                                          ? AppColors.gold
+                                          : AppColors.violetDark,
+                                    ),
+                                  ),
+                                ),
+                                DataCell(
+                                  Center(
+                                    child: Text(
+                                      r.confidenceLabel,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w800,
+                                        color: p.text,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                DataCell(
+                                  Text(
+                                    fmtDateTime(r.classifiedAt),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 11),
+                                  ),
+                                ),
+                                DataCell(Center(child: StatusBadge(r.status))),
+                                DataCell(
+                                  Center(
+                                    child: TextButton(
+                                      style: TextButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 4,
+                                        ),
+                                        minimumSize: const Size(0, 32),
+                                        tapTargetSize:
+                                            MaterialTapTargetSize.shrinkWrap,
+                                      ),
+                                      onPressed: () => widget.onViewDetails(r),
+                                      child: Text(
+                                        'View Record',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w800,
+                                          color: p.dark
+                                              ? AppColors.gold
+                                              : AppColors.violetDark,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            );
+                          }).toList(),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                if (list.length > _pageSize)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: LayoutBuilder(
+                      builder: (context, pagerBox) {
+                        final summary = Text(
+                          'Showing ${start + 1}–${start + rows.length} of ${list.length}',
+                          style: TextStyle(fontSize: 11.5, color: p.muted),
+                        );
+                        final controls = Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: 'Previous Page',
+                              icon: const Icon(Icons.chevron_left, size: 20),
+                              onPressed: effectivePage > 0
+                                  ? () => setState(
+                                      () => _page = effectivePage - 1,
+                                    )
+                                  : null,
+                            ),
+                            Text(
+                              '${effectivePage + 1} / $pageCount',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: p.text,
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Next Page',
+                              icon: const Icon(Icons.chevron_right, size: 20),
+                              onPressed: effectivePage < pageCount - 1
+                                  ? () => setState(
+                                      () => _page = effectivePage + 1,
+                                    )
+                                  : null,
+                            ),
+                          ],
+                        );
+                        if (pagerBox.maxWidth < 420) {
+                          return Wrap(
+                            alignment: WrapAlignment.end,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 4,
+                            runSpacing: 2,
+                            children: [summary, controls],
+                          );
+                        }
+                        return Row(
+                          children: [summary, const Spacer(), controls],
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _summaryCardTotal(String label, int count, Pal p) {
+    return SurfaceCard(
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: AppColors.violet.withValues(alpha: p.dark ? .20 : .10),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              Icons.biotech_outlined,
+              size: 18,
+              color: p.dark ? AppColors.gold : AppColors.violet,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11, color: p.muted),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '$count',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: p.text,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ClassificationDistribution extends StatelessWidget {
+  final Map<String, int> counts;
+  final int total;
+
+  const _ClassificationDistribution({
+    required this.counts,
+    required this.total,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    const keys = [
+      'unfermented',
+      'partially_fermented',
+      'well_fermented',
+      'over_fermented',
+    ];
+    const colors = [
+      AppColors.amber,
+      AppColors.brown700,
+      AppColors.green,
+      AppColors.red,
+    ];
+
+    return SurfaceCard(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SectionHeading(
+            compact: true,
+            title: 'Fermentation Stage Distribution',
+            subtitle: 'Share of completed assessments by predicted stage.',
+          ),
+          if (total == 0)
+            const EmptyNote('No assessment results to chart yet.')
+          else ...[
+            const SizedBox(height: 8),
+            for (var i = 0; i < keys.length; i++) ...[
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 150,
+                      child: Text(
+                        stageName(keys[i]),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 11.5, color: p.text),
+                      ),
+                    ),
+                    Expanded(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: LinearProgressIndicator(
+                          value: total == 0
+                              ? 0
+                              : (counts[keys[i]] ?? 0) / total,
+                          minHeight: 9,
+                          backgroundColor: p.soft,
+                          valueColor: AlwaysStoppedAnimation<Color>(colors[i]),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    SizedBox(
+                      width: 86,
+                      child: Text(
+                        '${counts[keys[i]] ?? 0} · ${total == 0 ? '0' : (((counts[keys[i]] ?? 0) / total) * 100).round()}%',
+                        textAlign: TextAlign.end,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: p.muted,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Loads one batch's saved detail payload. The raw id is taken from the row
+/// the administrator opened, so no other batch or farmer can leak into the
+/// classification dialog.
+Future<Map<String, dynamic>> _fetchAdminBatchDetail(String batchId) async {
+  final id = batchId.trim();
+  final parsed = int.tryParse(id);
+  if (parsed == null) return <String, dynamic>{};
+
+  final detail = await CacaoApi.fetchBatchDetail(parsed);
+  final returnedId = '${detail['id'] ?? ''}'.trim();
+  if (returnedId.isNotEmpty && returnedId != id) {
+    return <String, dynamic>{};
+  }
+  return detail;
+}
+
+Map<String, dynamic>? _newestDetailRecord(Map<String, dynamic> detail) {
+  final records = detail['records'];
+  if (records is! List) return null;
+  final candidates = records.whereType<Map>().toList();
+  if (candidates.isEmpty) return null;
+  candidates.sort((left, right) {
+    final leftDate =
+        DateTime.tryParse('${left['created_at'] ?? ''}') ??
+        DateTime.fromMillisecondsSinceEpoch(0);
+    final rightDate =
+        DateTime.tryParse('${right['created_at'] ?? ''}') ??
+        DateTime.fromMillisecondsSinceEpoch(0);
+    return rightDate.compareTo(leftDate);
+  });
+  return Map<String, dynamic>.from(candidates.first);
+}
+
+String? _detailImageUrl(Map<String, dynamic> detail) {
+  final path = '${_newestDetailRecord(detail)?['image_url'] ?? ''}'.trim();
+  return path.isEmpty ? null : path;
+}
+
+String _detailValidationStatus(Map<String, dynamic> detail) {
+  final validation = _newestDetailRecord(detail)?['validation'];
+  if (validation is Map) {
+    if (validation['valid'] == true) return 'Valid cut-test image';
+    final reason =
+        '${validation['detail'] ?? validation['message'] ?? validation['reason'] ?? ''}'
+            .trim();
+    return reason.isEmpty ? 'Image rejected' : 'Image rejected: $reason';
+  }
+  if (validation is String && validation.trim().isNotEmpty) {
+    return validation.trim();
+  }
+  return 'Not available';
+}
+
+Future<void> showClassificationDetailsDialog(
+  BuildContext context,
+  Batch result, {
+  required VoidCallback onOpenBatch,
+  Future<String?> Function(Batch)? imageUrlLoader,
+  Future<Map<String, dynamic>> Function(String batchId)? detailLoader,
+}) {
+  final p = Pal.of(context);
+  final detailFuture = (detailLoader ?? _fetchAdminBatchDetail)(
+    result.id.trim(),
+  );
+
+  return showDialog(
+    context: context,
+    builder: (dialogContext) => Dialog(
+      backgroundColor: p.card,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 700, maxHeight: 760),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 18, 14, 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Classification Details',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: p.text,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(),
+                    icon: Icon(Icons.close, color: p.text),
+                  ),
+                ],
+              ),
+            ),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(22, 0, 22, 22),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SectionHeading(
+                      compact: true,
+                      title: 'Fermentation Classification',
+                      subtitle: 'Stored AI output for this batch record.',
+                    ),
+                    DetailRow(
+                      'Predicted Fermentation Stage',
+                      result.stageLabel,
+                    ),
+                    DetailRow('Confidence Score', result.confidenceLabel),
+                    DetailRow(
+                      'Classification Date',
+                      fmtDateTime(result.classifiedAt),
+                    ),
+                    DetailRow('Classification Status', result.status),
+                    const SizedBox(height: 16),
+                    const SectionHeading(
+                      compact: true,
+                      title: 'Batch Information',
+                      subtitle:
+                          'Saved information for the selected batch record.',
+                    ),
+                    const SizedBox(height: 8),
+                    BatchImagePreview(
+                      batch: result,
+                      imageUrlLoader:
+                          imageUrlLoader ??
+                          (_) async => _detailImageUrl(await detailFuture),
+                    ),
+                    const SizedBox(height: 12),
+                    DetailRow('Batch Name', result.name),
+                    DetailRow('Batch ID', result.id),
+                    DetailRow(
+                      'Farmer',
+                      result.farmer.isEmpty ? 'Unassigned' : result.farmer,
+                    ),
+                    DetailRow('Image Filename', result.fileName),
+                    DetailRow('Date Submitted', fmtDateTime(result.createdAt)),
+                    DetailRow('Assessment Records', '${result.recordCount}'),
+                    FutureBuilder<Map<String, dynamic>>(
+                      future: detailFuture,
+                      builder: (context, snapshot) {
+                        final detail =
+                            snapshot.data ?? const <String, dynamic>{};
+                        final savedNotes =
+                            '${detail['batch_notes'] ?? detail['notes'] ?? ''}';
+                        final notes =
+                            (result.batchNotes ?? '').trim().isNotEmpty
+                            ? result.batchNotes
+                            : savedNotes.trim().isEmpty
+                            ? null
+                            : savedNotes;
+                        if (snapshot.connectionState ==
+                            ConnectionState.waiting) {
+                          return const Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              DetailRow('Batch Notes', 'Loading…'),
+                              DetailRow('Image Validation Result', 'Loading…'),
+                            ],
+                          );
+                        }
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            DetailRow('Batch Notes', notes),
+                            DetailRow(
+                              'Image Validation Result',
+                              snapshot.hasError
+                                  ? 'Not available'
+                                  : _detailValidationStatus(detail),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                    const SectionHeading(
+                      compact: true,
+                      title: 'AI Quality Notes and Recommendations',
+                      subtitle: 'Saved AI output for this assessment.',
+                    ),
+                    _classificationNotePreview(
+                      p,
+                      'AI Quality Notes',
+                      result.qualityNotes,
+                      'AI-generated notes are unavailable for this result.',
+                    ),
+                    _classificationNotePreview(
+                      p,
+                      'AI Recommendation',
+                      result.recommendation,
+                      'AI-generated recommendation is unavailable.',
+                    ),
+                    const SizedBox(height: 16),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: FilledButton.icon(
+                        onPressed: () {
+                          Navigator.of(dialogContext).pop();
+                          onOpenBatch();
+                        },
+                        icon: const Icon(Icons.inventory_2_outlined, size: 17),
+                        label: const Text('View Full Batch Record'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+Widget _classificationNotePreview(
+  Pal p,
+  String label,
+  String? value,
+  String emptyText,
+) {
+  final text = (value ?? '').trim();
+  return Padding(
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label.toUpperCase(),
+          style: TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w800,
+            letterSpacing: .6,
+            color: p.muted,
+          ),
+        ),
+        const SizedBox(height: 2),
+        SelectableText(
+          text.isEmpty ? emptyText : text,
+          style: TextStyle(fontSize: 12.5, color: p.text, height: 1.45),
+        ),
+      ],
+    ),
+  );
+}
+
+class _CentralActivityList extends StatelessWidget {
+  final List<Map<String, dynamic>> items;
+  const _CentralActivityList(this.items);
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    if (items.isEmpty) return const EmptyNote('No activity recorded yet.');
+
+    return Column(
+      children: [
+        for (var i = 0; i < items.length; i++) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 9),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: p.soft,
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: Icon(Icons.history, size: 15, color: p.accent),
+                ),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '${items[i]['action'] ?? 'Unknown action'}',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 12.5,
+                                color: p.text,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '${items[i]['user_role'] ?? 'Unknown role'}',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              color: p.accent,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'User: ${items[i]['user_name'] ?? 'Unknown user'}',
+                        style: TextStyle(fontSize: 11.5, color: p.text),
+                      ),
+                      if ('${items[i]['details'] ?? ''}'.isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          '${items[i]['details']}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 11, color: p.muted),
+                        ),
+                      ],
+                      const SizedBox(height: 5),
+                      Text(
+                        _activityDate(items[i]['created_at']),
+                        style: TextStyle(fontSize: 10.5, color: p.muted),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (i < items.length - 1)
+            Divider(height: 1, color: p.border.withValues(alpha: .8)),
+        ],
+      ],
+    );
+  }
+}
+
+String _activityDate(dynamic value) => fmtDateTime(value);
+
+/// Formats backend timestamps with both date and time, in local time.
+String fmtDateTime(dynamic value) {
+  final parsed = value is DateTime ? value : DateTime.tryParse('$value');
+  if (parsed == null) return 'Unknown date';
+  return DateFormat('MMM d, y · h:mm a').format(parsed.toLocal());
+}
+
+class _Activity extends ConsumerStatefulWidget {
+  const _Activity();
+
+  @override
+  ConsumerState<_Activity> createState() => _ActivityState();
+}
+
+class _ActivityState extends ConsumerState<_Activity> {
+  String _q = '';
+  String _role = 'all';
+  DateTime? _date;
+  int _page = 0;
+  bool _refreshing = false;
+
+  static const _pageSize = 8;
+
+  Future<void> _refresh() async {
+    if (_refreshing) return;
+    setState(() => _refreshing = true);
+    ref.invalidate(adminActivitiesProvider);
+    try {
+      await ref.read(adminActivitiesProvider.future).then((_) {});
+    } catch (_) {
+      // The provider exposes the error state below; no duplicate snackbar.
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date ?? DateTime.now(),
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+    );
+    if (picked != null && mounted) setState(() => _date = picked);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final activitiesAsync = ref.watch(adminActivitiesProvider);
+    final activities = activitiesAsync.value ?? const <Map<String, dynamic>>[];
+
+    final roleOptions =
+        <String>{
+            for (final row in activities) '${row['user_role'] ?? ''}'.trim(),
+          }.where((value) => value.isNotEmpty).toList()
+          ..sort((a, b) => roleLabel(a).compareTo(roleLabel(b)));
+
+    final hasFilters = _q.trim().isNotEmpty || _role != 'all' || _date != null;
+
+    final list = activities.where((row) {
+      final q = _q.toLowerCase();
+      final matchesQuery =
+          q.isEmpty ||
+          '${row['action'] ?? ''}'.toLowerCase().contains(q) ||
+          '${row['user_name'] ?? ''}'.toLowerCase().contains(q) ||
+          '${row['details'] ?? ''}'.toLowerCase().contains(q);
+      final rawRole = '${row['user_role'] ?? ''}'.trim();
+      final matchesRole =
+          _role == 'all' ||
+          rawRole == _role ||
+          roleSlug(rawRole) == roleSlug(_role);
+      final rawDate = DateTime.tryParse('${row['created_at'] ?? ''}');
+      final matchesDate =
+          _date == null ||
+          (rawDate != null &&
+              rawDate.year == _date!.year &&
+              rawDate.month == _date!.month &&
+              rawDate.day == _date!.day);
+      return matchesQuery && matchesRole && matchesDate;
+    }).toList();
+
+    final pageCount = (list.length / _pageSize).ceil().clamp(1, 1 << 30);
+    final effectivePage = _page.clamp(0, pageCount - 1);
+    final start = effectivePage * _pageSize;
+    final pageRows = list.skip(start).take(_pageSize).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionHeading(
+          title: 'System Activity',
+          subtitle: 'Latest records returned by the admin activity endpoint.',
+          trailing: OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: p.text,
+              side: BorderSide(color: p.border),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            onPressed: _refreshing ? null : _refresh,
+            icon: _refreshing
+                ? const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.refresh, size: 16),
+            label: Text(_refreshing ? 'Refreshing…' : 'Refresh'),
+          ),
+        ),
+        SurfaceCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              LayoutBuilder(
+                builder: (context, box) {
+                  final narrow = box.maxWidth < 760;
+                  return Wrap(
+                    spacing: 10,
+                    runSpacing: 12,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      SizedBox(
+                        width: narrow ? box.maxWidth : 260,
+                        child: TextField(
+                          onChanged: (v) => setState(() {
+                            _q = v;
+                            _page = 0;
+                          }),
+                          decoration: InputDecoration(
+                            prefixIcon: const Icon(Icons.search, size: 19),
+                            hintText: 'Search user or action',
+                            isDense: true,
+                            filled: true,
+                            fillColor: p.soft.withValues(alpha: .55),
+                            contentPadding: const EdgeInsets.symmetric(
+                              vertical: 13,
+                              horizontal: 14,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(color: p.border),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(color: p.border),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: const BorderSide(
+                                color: AppColors.violet,
+                                width: 1.5,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      SizedBox(
+                        width: narrow ? box.maxWidth : 180,
+                        height: 46,
+                        child: DropdownButtonFormField<String>(
+                          initialValue: roleOptions.contains(_role)
+                              ? _role
+                              : 'all',
+                          isDense: true,
+                          isExpanded: true,
+                          decoration: InputDecoration(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(color: p.border),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(color: p.border),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: const BorderSide(
+                                color: AppColors.violet,
+                                width: 1.5,
+                              ),
+                            ),
+                          ),
+                          items: [
+                            const DropdownMenuItem(
+                              value: 'all',
+                              child: Text('All Roles'),
+                            ),
+                            for (final role in roleOptions)
+                              DropdownMenuItem(
+                                value: role,
+                                child: Text(roleLabel(role)),
+                              ),
+                          ],
+                          onChanged: (v) => setState(() {
+                            _role = v ?? 'all';
+                            _page = 0;
+                          }),
+                        ),
+                      ),
+                      SizedBox(
+                        height: 46,
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: p.text,
+                            side: BorderSide(color: p.border),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          onPressed: _pickDate,
+                          icon: const Icon(Icons.date_range, size: 16),
+                          label: Text(
+                            _date == null ? 'Any Date' : fmtDate(_date!),
+                          ),
+                        ),
+                      ),
+                      if (hasFilters)
+                        TextButton.icon(
+                          style: TextButton.styleFrom(foregroundColor: p.muted),
+                          onPressed: () => setState(() {
+                            _q = '';
+                            _role = 'all';
+                            _date = null;
+                            _page = 0;
+                          }),
+                          icon: const Icon(Icons.close, size: 15),
+                          label: const Text('Clear Filters'),
+                        ),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: 14),
+              if (activitiesAsync.isLoading)
+                const EmptyNote('Loading activity…')
+              else if (activitiesAsync.hasError)
+                Column(
+                  children: [
+                    EmptyNote(
+                      'Unable to load system activity: ${activitiesAsync.error}',
+                    ),
+                    TextButton(
+                      onPressed: _refreshing ? null : _refresh,
+                      child: const Text('Try Again'),
+                    ),
+                  ],
+                )
+              else if (activities.isEmpty)
+                const EmptyNote('No activity has been recorded yet.')
+              else if (list.isEmpty)
+                const EmptyNote('No activity matches the current filters.')
+              else ...[
+                _CentralActivityList(pageRows),
+                if (list.length > _pageSize)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: LayoutBuilder(
+                      builder: (context, pagerBox) {
+                        final summary = Text(
+                          'Showing ${start + 1}–${start + pageRows.length} of ${list.length}',
+                          style: TextStyle(fontSize: 11.5, color: p.muted),
+                        );
+                        final controls = Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: 'Previous Page',
+                              icon: const Icon(Icons.chevron_left, size: 20),
+                              onPressed: effectivePage > 0
+                                  ? () => setState(
+                                      () => _page = effectivePage - 1,
+                                    )
+                                  : null,
+                            ),
+                            Text(
+                              '${effectivePage + 1} / $pageCount',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: p.text,
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Next Page',
+                              icon: const Icon(Icons.chevron_right, size: 20),
+                              onPressed: effectivePage < pageCount - 1
+                                  ? () => setState(
+                                      () => _page = effectivePage + 1,
+                                    )
+                                  : null,
+                            ),
+                          ],
+                        );
+                        if (pagerBox.maxWidth < 420) {
+                          return Wrap(
+                            alignment: WrapAlignment.end,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 4,
+                            runSpacing: 2,
+                            children: [summary, controls],
+                          );
+                        }
+                        return Row(
+                          children: [summary, const Spacer(), controls],
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Profile extends ConsumerStatefulWidget {
+  final AppUser user;
+
+  const _Profile({required this.user});
+
+  @override
+  ConsumerState<_Profile> createState() => _ProfileState();
+}
+
+class _ProfileState extends ConsumerState<_Profile> {
+  final _name = TextEditingController();
+  final _contact = TextEditingController();
+  final _address = TextEditingController();
+
+  bool _loading = true;
+  bool _saving = false;
+  bool _uploading = false;
+  Object? _error;
+  Map<String, dynamic>? _profile;
+  String? _picturePath;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProfile();
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _contact.dispose();
+    _address.dispose();
+    super.dispose();
+  }
+
+  String _display(String? value) {
+    final text = (value ?? '').trim();
+    return text.isEmpty ? 'Not provided' : text;
+  }
+
+  String? _imageUrl(String? path) {
+    if (path == null || path.trim().isEmpty) return null;
+    if (path.startsWith('http://') || path.startsWith('https://')) {
+      return path;
+    }
+    return Uri.parse(CacaoApi.client.options.baseUrl).resolve(path).toString();
+  }
+
+  Future<void> _loadProfile() async {
+    if (!mounted) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final data = await CacaoApi.fetchProfile();
+      if (!mounted) return;
+      setState(() {
+        _profile = data;
+        _picturePath = data['profile_picture']?.toString();
+        _name.text = '${data['full_name'] ?? ''}';
+        _contact.text = '${data['contact'] ?? ''}';
+        _address.text = '${data['address'] ?? ''}';
+        _loading = false;
+      });
+      ref.read(authProvider.notifier).signIn(CacaoApi.userFromApi(data));
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = error;
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _saveProfile() async {
+    final updates = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (_) => _ProfileEditDialog(
+        fullName: _name.text,
+        contact: _contact.text,
+        address: _address.text,
+      ),
+    );
+    if (updates == null || !mounted) return;
+
+    setState(() => _saving = true);
+    try {
+      final updated = await CacaoApi.updateProfile(updates);
+      if (!mounted) return;
+      setState(() {
+        _profile = updated;
+        _name.text = '${updated['full_name'] ?? ''}';
+        _contact.text = '${updated['contact'] ?? ''}';
+        _address.text = '${updated['address'] ?? ''}';
+      });
+      ref.read(authProvider.notifier).signIn(CacaoApi.userFromApi(updated));
+      await refreshUsers(ref);
+      _showMessage('Account updated successfully.');
+    } catch (_) {
+      if (mounted) {
+        _showMessage('Could not update account information.', isError: true);
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _changePicture() async {
+    if (_uploading) return;
+    try {
+      final image = await pickCacaoImage(ImageSource.gallery);
+      if (image == null || !mounted) return;
+      if (image.size > 5 * 1024 * 1024) {
+        throw const ApiException('Profile picture must not exceed 5 MB.');
+      }
+      setState(() => _uploading = true);
+      final result = await CacaoApi.uploadProfilePicture(
+        bytes: image.bytes,
+        fileName: image.fileName,
+      );
+      if (!mounted) return;
+      final path = result['profile_picture']?.toString();
+      setState(() => _picturePath = path);
+      final current = ref.read(authProvider);
+      if (current != null && path != null) {
+        ref
+            .read(authProvider.notifier)
+            .signIn(
+              AppUser(
+                id: current.id,
+                name: current.name,
+                email: current.email,
+                role: current.role,
+                status: current.status,
+                profilePicture: path,
+              ),
+            );
+      }
+      await refreshUsers(ref);
+      _showMessage('Profile photo updated.');
+    } catch (_) {
+      if (mounted) {
+        _showMessage('Could not update profile photo.', isError: true);
+      }
+    } finally {
+      if (mounted) setState(() => _uploading = false);
+    }
+  }
+
+  Future<void> _changePassword() async {
+    final credentials = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (_) => const _PasswordChangeDialog(),
+    );
+    if (credentials == null || !mounted) return;
+
+    try {
+      await CacaoApi.changePassword(
+        currentPassword: credentials['current'] ?? '',
+        newPassword: credentials['new'] ?? '',
+        confirmPassword: credentials['confirm'] ?? '',
+      );
+      if (mounted) _showMessage('Password updated successfully.');
+    } catch (_) {
+      if (mounted) {
+        _showMessage('Could not update password.', isError: true);
+      }
+    }
+  }
+
+  void _showMessage(String message, {bool isError = false}) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: isError ? AppColors.red : AppColors.green,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final account = _profile ?? widget.user.toJson();
+    final name = _display('${account['full_name'] ?? widget.user.name}');
+    final email = _display('${account['email'] ?? widget.user.email}');
+    final role = _display('${account['role'] ?? widget.user.role}');
+    final createdAt = account['created_at'];
+    final memberSince = createdAt == null
+        ? 'Not available'
+        : fmtDateTime(createdAt).replaceAll(' · ', ', ');
+    final imageUrl = _imageUrl(_picturePath ?? widget.user.profilePicture);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Align(
+          alignment: Alignment.centerRight,
+          child: IconButton(
+            tooltip: 'Refresh Account',
+            onPressed: _loading ? null : _loadProfile,
+            icon: _loading
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.refresh, size: 18),
+          ),
+        ),
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 980),
+            child: SurfaceCard(
+              padding: const EdgeInsets.all(22),
+              child: _loading
+                  ? const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 60),
+                      child: Center(
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    )
+                  : Column(
+                      children: [
+                        Stack(
+                          alignment: Alignment.bottomRight,
+                          children: [
+                            CircleAvatar(
+                              radius: 40,
+                              backgroundColor: AppColors.brown800,
+                              backgroundImage: imageUrl != null
+                                  ? NetworkImage(imageUrl)
+                                  : null,
+                              child: imageUrl == null
+                                  ? Icon(
+                                      Icons.admin_panel_settings_outlined,
+                                      size: 32,
+                                      color: AppColors.gold,
+                                    )
+                                  : null,
+                            ),
+                            Positioned(
+                              bottom: 2,
+                              right: 2,
+                              child: Material(
+                                color: p.card,
+                                shape: const CircleBorder(),
+                                clipBehavior: Clip.antiAlias,
+                                child: IconButton(
+                                  tooltip: 'Change Profile Photo',
+                                  onPressed: _uploading ? null : _changePicture,
+                                  icon: _uploading
+                                      ? const SizedBox(
+                                          width: 15,
+                                          height: 15,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : const Icon(
+                                          Icons.camera_alt_outlined,
+                                          size: 17,
+                                        ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          name,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 19,
+                            fontWeight: FontWeight.w800,
+                            color: p.text,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          email,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 12.5, color: p.muted),
+                        ),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.violet.withValues(
+                                  alpha: p.dark ? .20 : .10,
+                                ),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                '${roleLabel(role)} Account',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: p.dark
+                                      ? AppColors.gold
+                                      : AppColors.violetDark,
+                                ),
+                              ),
+                            ),
+                            FilledButton.icon(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AppColors.violet,
+                                foregroundColor: Colors.white,
+                                minimumSize: const Size(0, 46),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(9),
+                                ),
+                                textStyle: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              onPressed: _saving ? null : _saveProfile,
+                              icon: _saving
+                                  ? const SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : const Icon(Icons.edit_outlined, size: 15),
+                              label: const Text('Edit Account'),
+                            ),
+                          ],
+                        ),
+                        if (_error != null) ...[
+                          const SizedBox(height: 12),
+                          Text(
+                            'Showing cached account information.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 11, color: p.muted),
+                          ),
+                        ],
+                        const SizedBox(height: 18),
+                        Divider(height: 1, color: p.border),
+                        const SizedBox(height: 14),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'ACCOUNT INFORMATION',
+                            style: TextStyle(
+                              fontSize: 10,
+                              letterSpacing: 0.8,
+                              fontWeight: FontWeight.w800,
+                              color: p.muted,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        LayoutBuilder(
+                          builder: (context, detailBox) {
+                            final twoColumns = detailBox.maxWidth >= 520;
+                            final tileWidth = twoColumns
+                                ? (detailBox.maxWidth - 12) / 2
+                                : detailBox.maxWidth;
+
+                            Widget tile(
+                              String label,
+                              String value, {
+                              bool fullWidth = false,
+                            }) {
+                              return SizedBox(
+                                width: fullWidth
+                                    ? detailBox.maxWidth
+                                    : tileWidth,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 6,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: p.soft.withValues(alpha: .55),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(color: p.border),
+                                  ),
+                                  child: DetailRow(label, value),
+                                ),
+                              );
+                            }
+
+                            return Wrap(
+                              spacing: 12,
+                              runSpacing: 12,
+                              children: [
+                                tile('Account Role', roleLabel(role)),
+                                tile('Account Status', widget.user.status),
+                                tile('Email Address', email, fullWidth: true),
+                                tile('Contact Number', _display(_contact.text)),
+                                tile('Address', _display(_address.text)),
+                                tile(
+                                  'Member Since',
+                                  memberSince.replaceAll(' · ', ', '),
+                                ),
+                                tile(
+                                  'Account ID',
+                                  widget.user.id,
+                                  fullWidth: true,
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 18),
+                        Divider(height: 1, color: p.border),
+                        const SizedBox(height: 14),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'SECURITY SETTINGS',
+                            style: TextStyle(
+                              fontSize: 10,
+                              letterSpacing: 0.8,
+                              fontWeight: FontWeight.w800,
+                              color: p.muted,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: p.text,
+                              side: BorderSide(color: p.border),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            onPressed: _changePassword,
+                            icon: const Icon(Icons.lock_outline, size: 17),
+                            label: const Text('Update Password'),
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Owns its controllers so they are disposed with the dialog route, after the
+/// dismiss animation finishes. Disposing them in the caller pops the route
+/// while its fields are still live and triggers "controller used after
+/// disposal" during rebuild.
+class _ProfileEditDialog extends StatefulWidget {
+  final String fullName;
+  final String contact;
+  final String address;
+
+  const _ProfileEditDialog({
+    required this.fullName,
+    required this.contact,
+    required this.address,
+  });
+
+  @override
+  State<_ProfileEditDialog> createState() => _ProfileEditDialogState();
+}
+
+class _ProfileEditDialogState extends State<_ProfileEditDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _name;
+  late final TextEditingController _contact;
+  late final TextEditingController _address;
+
+  @override
+  void initState() {
+    super.initState();
+    _name = TextEditingController(text: widget.fullName);
+    _contact = TextEditingController(text: widget.contact);
+    _address = TextEditingController(text: widget.address);
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _contact.dispose();
+    _address.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    if (!_formKey.currentState!.validate()) return;
+    Navigator.of(context).pop(<String, String>{
+      'full_name': _name.text.trim(),
+      'contact': _contact.text.trim(),
+      'address': _address.text.trim(),
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      titlePadding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+      contentPadding: const EdgeInsets.fromLTRB(24, 12, 24, 8),
+      actionsPadding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      title: const Text(
+        'Edit Account',
+        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+      ),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: SingleChildScrollView(
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  controller: _name,
+                  decoration: const InputDecoration(labelText: 'Full Name'),
+                  validator: (v) => v == null || v.trim().isEmpty
+                      ? 'Account name is required'
+                      : null,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _contact,
+                  decoration: const InputDecoration(
+                    labelText: 'Contact Number',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _address,
+                  maxLines: 2,
+                  decoration: const InputDecoration(labelText: 'Address'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.violet,
+            foregroundColor: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          onPressed: _save,
+          child: const Text('Save Changes'),
+        ),
+      ],
+    );
+  }
+}
+
+class _PasswordChangeDialog extends StatefulWidget {
+  const _PasswordChangeDialog();
+
+  @override
+  State<_PasswordChangeDialog> createState() => _PasswordChangeDialogState();
+}
+
+class _PasswordChangeDialogState extends State<_PasswordChangeDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _current = TextEditingController();
+  final _next = TextEditingController();
+  final _confirm = TextEditingController();
+
+  @override
+  void dispose() {
+    _current.dispose();
+    _next.dispose();
+    _confirm.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    if (!_formKey.currentState!.validate()) return;
+    Navigator.of(context).pop(<String, String>{
+      'current': _current.text,
+      'new': _next.text,
+      'confirm': _confirm.text,
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      titlePadding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+      contentPadding: const EdgeInsets.fromLTRB(24, 12, 24, 8),
+      actionsPadding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      title: const Text(
+        'Update Password',
+        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+      ),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 400),
+        child: SingleChildScrollView(
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  controller: _current,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Current Password',
+                  ),
+                  validator: (v) => v == null || v.isEmpty
+                      ? 'Enter your current password'
+                      : null,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _next,
+                  obscureText: true,
+                  decoration: const InputDecoration(labelText: 'New Password'),
+                  validator: (v) => v == null || v.length < 8
+                      ? 'Use at least 8 characters'
+                      : null,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _confirm,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Confirm New Password',
+                  ),
+                  validator: (v) =>
+                      v != _next.text ? 'Passwords do not match' : null,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.violet,
+            foregroundColor: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          onPressed: _save,
+          child: const Text('Save Password'),
+        ),
+      ],
+    );
+  }
+}

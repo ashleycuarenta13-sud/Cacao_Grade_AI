@@ -1,5 +1,5 @@
 
-"""CacaoGrade AI - Train MobileNetV3-Small and export an ONNX model.
+"""CacaoGrade AI - Train MobileNetV3-Small and export ONNX.
 
 Input:  (1, 224, 224, 3), float32, values from 0 to 1.
 Output: Four scores ordered according to CLASS_LABELS.
@@ -16,7 +16,6 @@ import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
 from torchvision import datasets, models, transforms
-
 
 CLASS_LABELS = [
     "unfermented",
@@ -61,7 +60,6 @@ class Net(nn.Module):
         )
 
     def forward(self, x):
-        """Process an NCHW image tensor with values from 0 to 1."""
         x = (x - self.mean) / self.std
         x = self.features(x)
         x = self.pool(x).flatten(1)
@@ -69,14 +67,14 @@ class Net(nn.Module):
 
 
 class ExportWrapper(nn.Module):
-    """Convert NHWC input images into NCHW tensors for the model."""
-
     def __init__(self, net):
         super().__init__()
         self.net = net
 
     def forward(self, x):
-        return self.net(x.permute(0, 3, 1, 2).contiguous())
+        return self.net(
+            x.permute(0, 3, 1, 2).contiguous()
+        )
 
 
 def load_split(root, name, augment):
@@ -123,28 +121,74 @@ def load_split(root, name, augment):
     return dataset
 
 
-def accuracy(net, data_loader, device):
+def evaluate(net, loader, criterion, device):
     net.eval()
-    correct = 0
-    total = 0
+
+    total_loss = 0.0
+    total_correct = 0
+    total_samples = 0
+
+    all_predictions = []
+    all_labels = []
 
     with torch.no_grad():
-        for images, labels in data_loader:
-            predictions = net(images.to(device)).argmax(1).cpu()
+        for images, labels in loader:
+            images = images.to(device)
+            labels = labels.to(device)
 
-            correct += int((predictions == labels).sum())
-            total += labels.numel()
+            outputs = net(images)
+            loss = criterion(outputs, labels)
 
-    return correct / max(total, 1)
+            predictions = outputs.argmax(1)
+
+            total_loss += float(loss) * labels.size(0)
+            total_correct += int(
+                (predictions == labels).sum()
+            )
+            total_samples += labels.size(0)
+
+            all_predictions.extend(
+                predictions.cpu().tolist()
+            )
+            all_labels.extend(labels.cpu().tolist())
+
+    average_loss = total_loss / max(total_samples, 1)
+    accuracy = total_correct / max(total_samples, 1)
+
+    return average_loss, accuracy, all_predictions, all_labels
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--data", default=str(HERE / "dataset"))
-    parser.add_argument("--epochs", type=int, default=10)
-    parser.add_argument("--batch", type=int, default=8)
-    parser.add_argument("--lr", type=float, default=1e-3)
-    parser.add_argument("--no-pretrained", action="store_true")
+
+    parser.add_argument(
+        "--data",
+        default=str(HERE / "dataset"),
+    )
+    parser.add_argument(
+        "--epochs",
+        type=int,
+        default=50,
+    )
+    parser.add_argument(
+        "--patience",
+        type=int,
+        default=7,
+    )
+    parser.add_argument(
+        "--batch",
+        type=int,
+        default=8,
+    )
+    parser.add_argument(
+        "--lr",
+        type=float,
+        default=1e-3,
+    )
+    parser.add_argument(
+        "--no-pretrained",
+        action="store_true",
+    )
     parser.add_argument(
         "--out",
         default=str(HERE / "model" / "cacao_model.onnx"),
@@ -155,21 +199,33 @@ def main():
 
     for split in ("train", "valid", "test"):
         if not (root / split).is_dir():
-            raise SystemExit(f"Missing dataset folder: {root / split}")
+            raise SystemExit(
+                f"Missing dataset folder: {root / split}"
+            )
 
-    train_data, valid_data, test_data = (
-        load_split(root, split, split == "train")
-        for split in ("train", "valid", "test")
+    train_data = load_split(root, "train", True)
+    valid_data = load_split(root, "valid", False)
+    test_data = load_split(root, "test", False)
+
+    train_loader = DataLoader(
+        train_data,
+        batch_size=args.batch,
+        shuffle=True,
+        num_workers=0,
     )
 
-    train_loader, valid_loader, test_loader = (
-        DataLoader(
-            dataset,
-            batch_size=args.batch,
-            shuffle=(dataset is train_data),
-            num_workers=0,
-        )
-        for dataset in (train_data, valid_data, test_data)
+    valid_loader = DataLoader(
+        valid_data,
+        batch_size=args.batch,
+        shuffle=False,
+        num_workers=0,
+    )
+
+    test_loader = DataLoader(
+        test_data,
+        batch_size=args.batch,
+        shuffle=False,
+        num_workers=0,
     )
 
     class_counts = torch.bincount(
@@ -177,19 +233,21 @@ def main():
         minlength=4,
     ).float()
 
-    # Apply class weights to reduce the effect of class imbalance.
     class_weights = (
         class_counts.sum()
         / (4 * class_counts.clamp(min=1))
     )
 
-    criterion = nn.CrossEntropyLoss(weight=class_weights)
-
     device = torch.device(
         "cuda" if torch.cuda.is_available() else "cpu"
     )
 
+    criterion = nn.CrossEntropyLoss(
+        weight=class_weights.to(device)
+    )
+
     net = Net(not args.no_pretrained).to(device)
+
     optimizer = torch.optim.AdamW(
         net.parameters(),
         lr=args.lr,
@@ -201,82 +259,179 @@ def main():
         T_max=args.epochs,
     )
 
+    print("=" * 60)
+    print("CACOGRADE AI TRAINING")
+    print("=" * 60)
+
+    print(f"Device: {device}")
     print(
-        f"Device: {device} | "
         f"Train/Validation/Test: "
         f"{len(train_data)}/{len(valid_data)}/{len(test_data)}"
     )
+    print(f"Maximum epochs: {args.epochs}")
+    print(f"Early stopping patience: {args.patience}")
 
     print(
         "Training class counts:",
-        dict(zip(CLASS_LABELS, class_counts.int().tolist())),
+        dict(
+            zip(
+                CLASS_LABELS,
+                class_counts.int().tolist(),
+            )
+        ),
     )
 
     print(
         "Class weights:",
-        [round(weight, 2) for weight in class_weights.tolist()],
+        [round(w, 3) for w in class_weights.tolist()],
     )
 
     best_state = None
-    best_accuracy = -1.0
+    best_valid_loss = float("inf")
+    best_epoch = 0
+    epochs_without_improvement = 0
+
     start_time = time.time()
 
     for epoch in range(1, args.epochs + 1):
         net.train()
+
         running_loss = 0.0
+        total_samples = 0
+        total_correct = 0
 
         for images, labels in train_loader:
+            images = images.to(device)
+            labels = labels.to(device)
+
             optimizer.zero_grad()
 
-            loss = criterion(
-                net(images.to(device)),
-                labels.to(device),
-            )
+            outputs = net(images)
+            loss = criterion(outputs, labels)
 
             loss.backward()
             optimizer.step()
 
-            running_loss += float(loss) * labels.numel()
+            predictions = outputs.argmax(1)
+
+            running_loss += float(loss) * labels.size(0)
+            total_samples += labels.size(0)
+            total_correct += int(
+                (predictions == labels).sum()
+            )
 
         scheduler.step()
-        validation_accuracy = accuracy(net, valid_loader, device)
 
-        if validation_accuracy >= best_accuracy:
-            best_accuracy = validation_accuracy
+        train_loss = running_loss / max(total_samples, 1)
+        train_accuracy = total_correct / max(total_samples, 1)
+
+        valid_loss, valid_accuracy, _, _ = evaluate(
+            net,
+            valid_loader,
+            criterion,
+            device,
+        )
+
+        improved = valid_loss < best_valid_loss
+
+        if improved:
+            best_valid_loss = valid_loss
+            best_epoch = epoch
+            epochs_without_improvement = 0
+
             best_state = {
                 key: value.detach().clone()
                 for key, value in net.state_dict().items()
             }
+        else:
+            epochs_without_improvement += 1
 
-        average_loss = running_loss / max(len(train_data), 1)
         elapsed = time.time() - start_time
 
         print(
-            f"Epoch {epoch:>2}/{args.epochs} | "
-            f"Loss: {average_loss:.4f} | "
-            f"Validation accuracy: {validation_accuracy:.3f} | "
+            f"Epoch {epoch:02d}/{args.epochs} | "
+            f"Train Loss: {train_loss:.4f} | "
+            f"Train Acc: {train_accuracy:.4f} | "
+            f"Val Loss: {valid_loss:.4f} | "
+            f"Val Acc: {valid_accuracy:.4f} | "
             f"Elapsed: {elapsed:.0f}s"
         )
 
-    if best_state is None:
-        raise SystemExit("Training failed: no valid model state was saved.")
+        if improved:
+            print("  -> Best validation loss improved.")
 
+        if epochs_without_improvement >= args.patience:
+            print(
+                f"\nEarly stopping triggered at epoch {epoch}."
+            )
+            break
+
+    if best_state is None:
+        raise SystemExit(
+            "Training failed: no best model was saved."
+        )
+
+    # Restore the best model checkpoint.
     net.load_state_dict(best_state)
 
-    test_accuracy = accuracy(net, test_loader, device)
+    print("\n" + "=" * 60)
+    print("BEST MODEL")
+    print("=" * 60)
+    print(f"Best epoch: {best_epoch}")
+    print(f"Best validation loss: {best_valid_loss:.4f}")
 
-    print(
-        f"Best validation accuracy: {best_accuracy:.3f} | "
-        f"Test accuracy: {test_accuracy:.3f} | "
-        f"Total time: {time.time() - start_time:.0f}s"
+    # Final test evaluation using the restored best checkpoint.
+    test_loss, test_accuracy, predictions, labels = evaluate(
+        net,
+        test_loader,
+        criterion,
+        device,
     )
 
+    print(f"Test Loss: {test_loss:.4f}")
+    print(f"Test Accuracy: {test_accuracy:.4f}")
+
+    # Confusion matrix and classification report.
+    try:
+        from sklearn.metrics import (
+            classification_report,
+            confusion_matrix,
+        )
+
+        cm = confusion_matrix(
+            labels,
+            predictions,
+            labels=list(range(4)),
+        )
+
+        print("\nCONFUSION MATRIX")
+        print(cm)
+
+        print("\nCLASSIFICATION REPORT")
+        print(
+            classification_report(
+                labels,
+                predictions,
+                labels=list(range(4)),
+                target_names=CLASS_LABELS,
+                zero_division=0,
+            )
+        )
+
+    except ImportError:
+        print(
+            "\nInstall scikit-learn to generate "
+            "the classification report."
+        )
+
+    # Export the restored best checkpoint.
     output_path = Path(args.out)
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     wrapper = ExportWrapper(net).eval()
-    dummy_input = torch.zeros(1, SIZE, SIZE, 3)
-    export_errors = []
+    dummy_input = torch.zeros(
+        1, SIZE, SIZE, 3
+    )
 
     export_options = [
         {
@@ -297,6 +452,8 @@ def main():
         },
     ]
 
+    export_errors = []
+
     for options in export_options:
         try:
             torch.onnx.export(
@@ -314,9 +471,9 @@ def main():
         raise SystemExit(
             "ONNX export failed:\n"
             + "\n".join(export_errors)
-            + "\nInstall the required packages, such as onnx or onnxscript."
         )
 
+    # Verify ONNX export.
     try:
         import onnxruntime as ort
 
@@ -331,11 +488,14 @@ def main():
 
         scores = session.run(
             None,
-            {session.get_inputs()[0].name: test_input},
+            {
+                session.get_inputs()[0].name:
+                    test_input
+            },
         )[0]
 
         print(
-            "ONNX verification successful:",
+            "\nONNX verification successful:",
             session.get_inputs()[0].shape,
             "->",
             scores.shape,
@@ -343,11 +503,20 @@ def main():
 
     except ImportError:
         print(
-            "ONNX Runtime is not installed. "
-            "Install it to verify the exported model."
+            "\nONNX Runtime not installed. "
+            "Skipping ONNX verification."
         )
 
-    print(f"\nModel exported to: {output_path}")
+    print("\n" + "=" * 60)
+    print("TRAINING COMPLETED")
+    print("=" * 60)
+    print(f"Best epoch: {best_epoch}")
+    print(f"Test accuracy: {test_accuracy:.4f}")
+    print(f"Model exported to: {output_path}")
+    print(
+        f"Total training time: "
+        f"{time.time() - start_time:.0f}s"
+    )
 
 
 if __name__ == "__main__":

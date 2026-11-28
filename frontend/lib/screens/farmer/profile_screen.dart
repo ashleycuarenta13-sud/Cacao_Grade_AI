@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
+import 'package:cacao/models/models.dart';
 import 'package:cacao/providers/state.dart';
 import 'package:cacao/services/api_service.dart';
 import 'package:cacao/services/pick_image.dart';
@@ -39,6 +40,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   String? _email;
   String? _profilePicture;
+  String? _memberSince;
 
   @override
   void initState() {
@@ -89,6 +91,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         _farmingMethod.text = '${data['farming_method'] ?? ''}';
         _email = data['email']?.toString();
         _profilePicture = data['profile_picture']?.toString();
+        _memberSince = _formatMemberSince(
+          data['created_at'] ?? data['createdAt'],
+        );
         _loading = false;
       });
 
@@ -109,8 +114,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     return Uri.parse(CacaoApi.client.options.baseUrl).resolve(path).toString();
   }
 
-  Future<void> _saveProfile() async {
-    if (!_formKey.currentState!.validate()) return;
+  Future<bool> _saveProfile() async {
+    if (!_formKey.currentState!.validate()) return false;
     setState(() => _saving = true);
 
     try {
@@ -154,12 +159,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       }
 
       final updated = await CacaoApi.updateProfile(fields);
-      if (!mounted) return;
+      if (!mounted) return false;
       ref.read(authProvider.notifier).signIn(CacaoApi.userFromApi(updated));
       _showMessage('Profile updated successfully.');
+      return true;
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted) return false;
       _showMessage(error.toString(), isError: true);
+      return false;
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -182,9 +189,29 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       );
       if (!mounted) return;
 
+      final picturePath = result['profile_picture']?.toString();
+
       setState(() {
-        _profilePicture = result['profile_picture']?.toString();
+        _profilePicture = picturePath;
       });
+
+      final currentUser = ref.read(authProvider);
+
+      if (currentUser != null && picturePath != null) {
+        ref
+            .read(authProvider.notifier)
+            .signIn(
+              AppUser(
+                id: currentUser.id,
+                name: currentUser.name,
+                email: currentUser.email,
+                role: currentUser.role,
+                status: currentUser.status,
+                profilePicture: picturePath,
+              ),
+            );
+      }
+
       _showMessage('Profile picture updated.');
     } catch (error) {
       if (!mounted) return;
@@ -262,7 +289,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Change Password'),
+        title: const Text('Update Password'),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -331,16 +358,457 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  Widget _sectionTitle(String title, IconData icon) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 24, bottom: 12),
+  static const Color _cocoa = Color(0xFF4A2418);
+  static const Color _cocoaDark = Color(0xFF35180F);
+  static const Color _cream = Color(0xFFFFF9F0);
+  static const Color _page = Color(0xFFF4E7D6);
+  static const Color _violet = Color(0xFF57245F);
+
+  String _display(String value) =>
+      value.trim().isEmpty ? 'Not provided' : value.trim();
+
+  String _formatMemberSince(dynamic raw) {
+    if (raw == null || raw.toString().trim().isEmpty) return 'Farmer account';
+    final parsed = DateTime.tryParse(raw.toString());
+    if (parsed == null) return 'Farmer account';
+    const months = [
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
+    ];
+    return 'Member since ${months[parsed.month - 1]} ${parsed.year}';
+  }
+
+  Widget _sectionHeader(String title, IconData icon) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+      decoration: const BoxDecoration(
+        color: Color(0xFFF7EBDD),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
       child: Row(
         children: [
-          Icon(icon, color: const Color(0xFF4FD1C5)),
+          Icon(icon, color: _violet, size: 23),
+          const SizedBox(width: 12),
+          Text(
+            title,
+            style: const TextStyle(
+              color: _cocoaDark,
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _infoCard({
+    required String title,
+    required IconData icon,
+    required List<Widget> children,
+  }) {
+    return Container(
+      decoration: BoxDecoration(
+        color: _cream,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE3D4C3)),
+        boxShadow: [
+          BoxShadow(
+            color: _cocoa.withValues(alpha: .06),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _sectionHeader(title, icon),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+            child: Column(children: children),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _infoRow(
+    IconData icon,
+    String label,
+    String value, {
+    bool last = false,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Column(
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, size: 21, color: _violet),
+              const SizedBox(width: 14),
+              SizedBox(
+                width: 142,
+                child: Text(
+                  label,
+                  style: const TextStyle(
+                    color: Color(0xFF573747),
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  value,
+                  style: const TextStyle(
+                    color: _cocoaDark,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (!last)
+            const Padding(
+              padding: EdgeInsets.only(top: 12),
+              child: Divider(height: 1, color: Color(0xFFE8DED3)),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _profileSummary() {
+    final imageUrl = _imageUrl();
+    return Container(
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        color: _cream,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFFE3D4C3)),
+        boxShadow: [
+          BoxShadow(
+            color: _cocoa.withValues(alpha: .07),
+            blurRadius: 14,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final compact = constraints.maxWidth < 520;
+          final identity = Row(
+            children: [
+              Stack(
+                children: [
+                  CircleAvatar(
+                    radius: 43,
+                    backgroundColor: const Color(0xFFE7D9D9),
+                    backgroundImage: imageUrl == null
+                        ? null
+                        : NetworkImage(imageUrl),
+                    child: imageUrl == null
+                        ? const Icon(
+                            Icons.person,
+                            color: Color(0xFF806B68),
+                            size: 48,
+                          )
+                        : null,
+                  ),
+                  Positioned(
+                    bottom: 0,
+                    right: 0,
+                    child: Material(
+                      color: _violet,
+                      shape: const CircleBorder(),
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: _uploadingPhoto ? null : _changePhoto,
+                        child: Padding(
+                          padding: const EdgeInsets.all(7),
+                          child: _uploadingPhoto
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Icon(
+                                  Icons.camera_alt,
+                                  size: 16,
+                                  color: Colors.white,
+                                ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(width: 20),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _name.text.isEmpty ? 'Farmer' : _name.text,
+                      style: const TextStyle(
+                        fontSize: 25,
+                        fontWeight: FontWeight.w800,
+                        color: _cocoaDark,
+                      ),
+                    ),
+                    const SizedBox(height: 7),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _violet,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.eco, size: 15, color: Colors.white),
+                            SizedBox(width: 6),
+                            Text(
+                              'Farmer Account',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 9),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.calendar_month_outlined,
+                          size: 17,
+                          color: _cocoa,
+                        ),
+                        const SizedBox(width: 7),
+                        Flexible(
+                          child: Text(
+                            _memberSince ?? 'Farmer account',
+                            style: const TextStyle(color: _cocoa, fontSize: 13),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+          final editButton = FilledButton.icon(
+            onPressed: _editProfile,
+            icon: const Icon(Icons.edit_outlined, size: 18),
+            label: const Text('Edit Profile'),
+            style: FilledButton.styleFrom(
+              backgroundColor: _violet,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 15),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          );
+          if (compact) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                identity,
+                const SizedBox(height: 18),
+                SizedBox(width: double.infinity, child: editButton),
+              ],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: identity),
+              const SizedBox(width: 16),
+              editButton,
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _editProfile() async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        backgroundColor: _cream,
+        insetPadding: const EdgeInsets.all(20),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760, maxHeight: 760),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(22, 18, 12, 14),
+                  child: Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Edit Farmer Profile',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            color: _cocoaDark,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.pop(dialogContext),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.all(22),
+                    children: [
+                      _sectionTitle('Personal Details', Icons.person_outline),
+                      _field('Full name', _name, icon: Icons.badge_outlined),
+                      _field(
+                        'Date of birth (YYYY-MM-DD)',
+                        _dob,
+                        icon: Icons.calendar_today,
+                      ),
+                      _field('Gender', _gender, icon: Icons.people_outline),
+                      _field(
+                        'Contact number',
+                        _contact,
+                        icon: Icons.phone,
+                        keyboardType: TextInputType.phone,
+                      ),
+                      _sectionTitle(
+                        'Address Information',
+                        Icons.location_on_outlined,
+                      ),
+                      _field('House / Street Address', _address),
+                      _field('Barangay', _barangay),
+                      _field('Municipality / City', _municipality),
+                      _field('Province', _province),
+                      _sectionTitle('Farm Information', Icons.agriculture),
+                      _field('Farm name', _farmName),
+                      _field('Farm location', _farmLocation),
+                      _field(
+                        'Farm size (hectares)',
+                        _farmSize,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                      ),
+                      _field('Cacao variety', _cacaoVariety),
+                      _field(
+                        'Number of cacao trees',
+                        _treeCount,
+                        keyboardType: TextInputType.number,
+                      ),
+                      _field(
+                        'Years of farming experience',
+                        _experience,
+                        keyboardType: TextInputType.number,
+                      ),
+                      _field('Farming method', _farmingMethod),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(22, 12, 22, 18),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () => Navigator.pop(dialogContext),
+                          child: const Text('Cancel'),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: _saving
+                              ? null
+                              : () async {
+                                  final success = await _saveProfile();
+                                  if (success && dialogContext.mounted) {
+                                    Navigator.pop(dialogContext);
+                                  }
+                                },
+                          icon: _saving
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Icon(Icons.save_outlined),
+                          label: Text(_saving ? 'Saving...' : 'Save Changes'),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: _violet,
+                            foregroundColor: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _sectionTitle(String title, IconData icon) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 18, bottom: 12),
+      child: Row(
+        children: [
+          Icon(icon, color: _violet),
           const SizedBox(width: 10),
           Text(
             title,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            style: const TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.bold,
+              color: _cocoaDark,
+            ),
           ),
         ],
       ),
@@ -361,170 +829,228 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         decoration: InputDecoration(
           labelText: label,
           prefixIcon: icon == null ? null : Icon(icon),
+          filled: true,
+          fillColor: Colors.white,
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
         ),
       ),
     );
   }
 
-  Widget _profileHeader() {
-    final imageUrl = _imageUrl();
-    return Center(
-      child: Column(
-        children: [
-          Stack(
-            children: [
-              CircleAvatar(
-                radius: 55,
-                backgroundColor: const Color(0xFF4FD1C5),
-                backgroundImage: imageUrl == null
-                    ? null
-                    : NetworkImage(imageUrl),
-                child: imageUrl == null
-                    ? const Icon(Icons.person, size: 60, color: Colors.white)
-                    : null,
-              ),
-              Positioned(
-                bottom: 0,
-                right: 0,
-                child: IconButton.filled(
-                  onPressed: _uploadingPhoto ? null : _changePhoto,
-                  icon: _uploadingPhoto
-                      ? const SizedBox(
-                          height: 18,
-                          width: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) return const Center(child: CircularProgressIndicator());
+
+    final fullAddress = [
+      _address.text.trim(),
+      _barangay.text.trim(),
+      _municipality.text.trim(),
+      _province.text.trim(),
+    ].where((part) => part.isNotEmpty).join(', ');
+
+    return SafeArea(
+      child: Container(
+        color: _page,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final wide = constraints.maxWidth >= 980;
+            final personalCard = _infoCard(
+              title: 'Personal Details',
+              icon: Icons.person_outline,
+              children: [
+                _infoRow(
+                  Icons.person_outline,
+                  'Full Name',
+                  _display(_name.text),
+                ),
+                _infoRow(
+                  Icons.email_outlined,
+                  'Email Address',
+                  _display(_email ?? ''),
+                ),
+                _infoRow(
+                  Icons.phone_outlined,
+                  'Contact Number',
+                  _display(_contact.text),
+                ),
+                _infoRow(
+                  Icons.location_on_outlined,
+                  'Address',
+                  _display(fullAddress),
+                  last: true,
+                ),
+              ],
+            );
+            final farmCard = _infoCard(
+              title: 'Farm Information',
+              icon: Icons.spa_outlined,
+              children: [
+                _infoRow(
+                  Icons.home_work_outlined,
+                  'Farm Name',
+                  _display(_farmName.text),
+                ),
+                _infoRow(
+                  Icons.location_on_outlined,
+                  'Farm Location',
+                  _display(_farmLocation.text),
+                ),
+                _infoRow(
+                  Icons.calendar_month_outlined,
+                  'Years of Cacao Farming',
+                  _experience.text.trim().isEmpty
+                      ? 'Not provided'
+                      : '${_experience.text.trim()} years',
+                ),
+                _infoRow(
+                  Icons.landscape_outlined,
+                  'Farm Size',
+                  _farmSize.text.trim().isEmpty
+                      ? 'Not provided'
+                      : '${_farmSize.text.trim()} hectares',
+                  last: true,
+                ),
+              ],
+            );
+
+            return SingleChildScrollView(
+              padding: EdgeInsets.all(wide ? 28 : 16),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1500),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 5,
+                            height: 24,
+                            decoration: BoxDecoration(
+                              color: _violet,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          const Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Manage your personal and farm information',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    color: Color(0xFF796B60),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Refresh profile',
+                            onPressed: _loadProfile,
+                            icon: const Icon(Icons.refresh, color: _cocoa),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 24),
+                      _profileSummary(),
+                      const SizedBox(height: 22),
+                      if (wide)
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: personalCard),
+                            const SizedBox(width: 20),
+                            Expanded(child: farmCard),
+                          ],
                         )
-                      : const Icon(Icons.camera_alt),
+                      else ...[
+                        personalCard,
+                        const SizedBox(height: 18),
+                        farmCard,
+                      ],
+                      const SizedBox(height: 22),
+                      _infoCard(
+                        title: 'Account Details',
+                        icon: Icons.settings_outlined,
+                        children: [
+                          _settingsTile(
+                            icon: Icons.lock_outline,
+                            title: 'Update Password',
+                            subtitle: 'Update your account password',
+                            onTap: _changePassword,
+                          ),
+                          const SizedBox(height: 10),
+                          _settingsTile(
+                            icon: Icons.shield_outlined,
+                            title: 'Account Security',
+                            subtitle: 'Manage your account email and access',
+                            onTap: _changeEmail,
+                            last: true,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(
-            _name.text.isEmpty ? 'Farmer' : _name.text,
-            style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
-          ),
-          Text(_email ?? '', style: TextStyle(color: Colors.grey.shade600)),
-          const SizedBox(height: 6),
-          const Chip(
-            label: Text('Farmer Account'),
-            avatar: Icon(Icons.agriculture, size: 18),
-          ),
-        ],
+            );
+          },
+        ),
       ),
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    if (_loading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-
-    // DashboardShell already provides the page Scaffold and scrolling area.
-    // This widget must not create another Scaffold or AppBar.
-    return SafeArea(
-      child: Form(
-        key: _formKey,
-        child: ListView(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(20),
-          children: [
-            Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Farmer Profile',
-                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-                  ),
+  Widget _settingsTile({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+    bool last = false,
+  }) {
+    return Material(
+      color: const Color(0xFFFFFCF8),
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+          decoration: BoxDecoration(
+            border: Border.all(color: const Color(0xFFE8DED3)),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Row(
+            children: [
+              Icon(icon, color: _violet, size: 29),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: _cocoaDark,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF796B60),
+                      ),
+                    ),
+                  ],
                 ),
-                IconButton(
-                  tooltip: 'Refresh profile',
-                  onPressed: _loadProfile,
-                  icon: const Icon(Icons.refresh),
-                ),
-              ],
-            ),
-            _profileHeader(),
-            _sectionTitle('Personal Information', Icons.person_outline),
-            _field('Full name', _name, icon: Icons.badge_outlined),
-            _field(
-              'Date of birth (YYYY-MM-DD)',
-              _dob,
-              icon: Icons.calendar_today,
-            ),
-            _field('Gender', _gender, icon: Icons.people_outline),
-            _field(
-              'Contact number',
-              _contact,
-              icon: Icons.phone,
-              keyboardType: TextInputType.phone,
-            ),
-            _sectionTitle('Address Information', Icons.location_on_outlined),
-            _field('House / Street Address', _address),
-            _field('Barangay', _barangay),
-            _field('Municipality / City', _municipality),
-            _field('Province', _province),
-            _sectionTitle('Farm Information', Icons.agriculture),
-            _field('Farm name', _farmName),
-            _field('Farm location', _farmLocation),
-            _field(
-              'Farm size (hectares)',
-              _farmSize,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
               ),
-            ),
-            _field('Cacao variety', _cacaoVariety),
-            _field(
-              'Number of cacao trees',
-              _treeCount,
-              keyboardType: TextInputType.number,
-            ),
-            _field(
-              'Years of farming experience',
-              _experience,
-              keyboardType: TextInputType.number,
-            ),
-            _field('Farming method', _farmingMethod),
-            const SizedBox(height: 10),
-            FilledButton.icon(
-              onPressed: _saving ? null : _saveProfile,
-              icon: _saving
-                  ? const SizedBox(
-                      height: 18,
-                      width: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.save),
-              label: Text(_saving ? 'Saving...' : 'Save Profile'),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(52),
-                backgroundColor: const Color(0xFF168F83),
-              ),
-            ),
-            _sectionTitle('Account Settings', Icons.security),
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.email_outlined),
-                title: const Text('Change Email'),
-                subtitle: Text(_email ?? ''),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: _changeEmail,
-              ),
-            ),
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.lock_outline),
-                title: const Text('Change Password'),
-                subtitle: const Text('Update your account password'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: _changePassword,
-              ),
-            ),
-          ],
+              const Icon(Icons.chevron_right, color: _cocoa, size: 25),
+            ],
+          ),
         ),
       ),
     );

@@ -1,0 +1,1530 @@
+import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter/material.dart';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'package:cacao/services/api_service.dart';
+
+import 'package:cacao/widgets/dashboard_shell.dart';
+
+import 'package:cacao/models/models.dart';
+
+import 'package:cacao/providers/state.dart';
+
+import 'package:cacao/theme.dart';
+
+import 'package:cacao/widgets/widgets.dart';
+
+class AdminDashboard extends ConsumerWidget {
+  final AppUser user;
+
+  const AdminDashboard({super.key, required this.user});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Server-backed: every batch plus the backend's trend aggregation.
+
+    final batchesAsync = ref.watch(serverBatchesProvider);
+
+    final batches = switch (batchesAsync) {
+      AsyncData(value: final list) => list,
+
+      _ => const <Batch>[],
+    };
+
+    final trendsAsync = ref.watch(trendsProvider);
+
+    final trends = switch (trendsAsync) {
+      AsyncData(value: final t) => t,
+
+      _ => null,
+    };
+
+    final users = ref.watch(usersProvider);
+
+    final adminActivitiesAsync = ref.watch(adminActivitiesProvider);
+    final adminActivities = switch (adminActivitiesAsync) {
+      AsyncData(value: final rows) => rows,
+      _ => const <Map<String, dynamic>>[],
+    };
+
+    return DashboardShell(
+      brandSubtitle: 'ADMINISTRATION PORTAL',
+
+      sectionLabel: 'ADMIN WORKSPACE',
+
+      breadcrumb: 'Workspace / Administration',
+
+      footerText: 'CACAOGRADEAI · ADMIN PORTAL',
+
+      userIcon: Icons.admin_panel_settings_outlined,
+
+      userName: user.name,
+
+      userRole: user.role,
+
+      items: const [
+        NavItem(Icons.dashboard_outlined, 'Overview'),
+
+        NavItem(Icons.group_outlined, 'User Management'),
+
+        NavItem(Icons.inventory_2_outlined, 'Batch Management'),
+
+        NavItem(Icons.biotech_outlined, 'Classifications'),
+
+        NavItem(Icons.admin_panel_settings_outlined, 'My Profile'),
+      ],
+
+      titles: const [
+        'Admin Dashboard',
+
+        'User Management',
+
+        'Batch Management',
+
+        'Classification Monitoring',
+
+        'My Profile',
+      ],
+
+      sidebarCard: const SidebarInfoCard(
+        icon: Icons.shield_outlined,
+
+        title: 'System Administration',
+
+        body: 'Manage users and monitor cacao quality records responsibly.',
+      ),
+
+      pageBuilder: (context, i, goTo) {
+        void viewBatch(Batch b) {
+          ref.read(activityProvider.notifier).log('Viewed batch', b.name);
+
+          showDetailsDialog(context, 'Record Details', batchDetailRows(b));
+        }
+
+        switch (i) {
+          case 0:
+            return _Overview(
+              batches: batches,
+
+              trends: trends,
+
+              users: users,
+
+              activities: adminActivities,
+
+              goTo: goTo,
+
+              onView: viewBatch,
+            );
+
+          case 1:
+            return _Users(users: users, refresh: () => refreshUsers(ref));
+
+          case 2:
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+
+              children: [
+                const SectionHeading(
+                  title: 'Batch Management',
+
+                  subtitle: 'Review submitted batch records and their current status.',
+                ),
+
+                BatchBrowser(batches: batches, onView: viewBatch),
+              ],
+            );
+
+          case 3:
+            return _Classifications(batches: batches);
+
+          case 4:
+            return _Profile(user: user);
+
+          default:
+            return _Profile(user: user);
+        }
+      },
+    );
+  }
+}
+
+class _AdminMetricCard extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final String value;
+  final String caption;
+  final Color accent;
+
+  const _AdminMetricCard({
+    required this.label,
+    required this.icon,
+    required this.value,
+    required this.caption,
+    required this.accent,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    return SurfaceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  color: p.muted,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: .12),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Icon(icon, color: accent, size: 20),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Text(
+            value,
+            style: TextStyle(
+              color: p.text,
+              fontSize: 29,
+              height: 1,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -.6,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(caption, style: TextStyle(color: p.muted, fontSize: 11.5)),
+        ],
+      ),
+    );
+  }
+}
+
+class _Overview extends StatelessWidget {
+  final List<Batch> batches;
+
+  final Map<String, dynamic>? trends;
+
+  final List<AppUser> users;
+
+  final List<Map<String, dynamic>> activities;
+
+  final void Function(int) goTo;
+
+  final void Function(Batch) onView;
+
+  const _Overview({
+    required this.batches,
+
+    this.trends,
+
+    required this.users,
+
+    required this.activities,
+
+    required this.goTo,
+
+    required this.onView,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+
+    int bc(String s) => batches.where((b) => b.status == s).length;
+
+    int uc(String r) => users.where((u) => u.role == r).length;
+
+    final total = batches.isEmpty ? 1 : batches.length;
+
+    Widget bar(String label, int n, Color c) => Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 9,
+
+                    height: 9,
+
+                    decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+                  ),
+
+                  const SizedBox(width: 8),
+
+                  Text(label, style: TextStyle(fontSize: 13, color: p.text)),
+                ],
+              ),
+
+              Text(
+                '$n',
+
+                style: TextStyle(fontWeight: FontWeight.w800, color: p.text),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 6),
+
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+
+            child: LinearProgressIndicator(
+              value: n / total,
+
+              minHeight: 8,
+
+              color: c,
+
+              backgroundColor: p.soft,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+
+      children: [
+        Container(
+          width: double.infinity,
+
+          padding: const EdgeInsets.all(30),
+
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF38251F), Color(0xFF62402F), Color(0xFF80532F)],
+            ),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(
+              color: const Color(0xFFD6A15D).withValues(alpha: .28),
+            ),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x1F38251F),
+                blurRadius: 24,
+                offset: Offset(0, 10),
+              ),
+            ],
+          ),
+
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+
+            children: [
+              const Text(
+                'SYSTEM ADMINISTRATION',
+
+                style: TextStyle(
+                  fontSize: 11,
+
+                  letterSpacing: 1.4,
+
+                  color: Color(0xFFF2C078),
+
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+
+              const SizedBox(height: 8),
+
+              const Text(
+                'Manage your system with confidence.',
+
+                style: TextStyle(
+                  fontSize: 27,
+
+                  height: 1.15,
+
+                  fontWeight: FontWeight.w800,
+
+                  color: Colors.white,
+                ),
+              ),
+
+              const SizedBox(height: 8),
+
+              const Text(
+                'Monitor user accounts, oversee cacao batch records, and review classification activity from one workspace.',
+
+                style: TextStyle(color: Colors.white70, height: 1.6),
+              ),
+
+              const SizedBox(height: 18),
+
+              Align(
+                alignment: Alignment.centerLeft,
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF7451B8),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 15,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: () => goTo(1),
+                  icon: const Icon(Icons.manage_accounts_outlined, size: 19),
+                  label: const Text(
+                    'Manage Users',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        const SizedBox(height: 26),
+
+        SectionHeading(
+          title: 'System Overview',
+
+          subtitle: 'Summary computed by the backend from PostgreSQL.',
+
+          trailing: Text(
+            fmtDate(DateTime.now()),
+
+            style: TextStyle(color: Pal.of(context).muted, fontSize: 12),
+          ),
+        ),
+
+        ResponsiveGrid(
+          minWidth: 220,
+
+          children: [
+            _AdminMetricCard(
+              label: 'Total Users',
+              icon: Icons.group_outlined,
+              value: '${users.length}',
+              caption: 'Accounts in the user directory',
+              accent: const Color(0xFF7451B8),
+            ),
+
+            _AdminMetricCard(
+              label: 'Farmers',
+              icon: Icons.agriculture,
+              value: '${uc('Farmer')}',
+              caption: 'Farmer accounts',
+              accent: const Color(0xFFB77A35),
+            ),
+
+            _AdminMetricCard(
+              label: 'Total Batches',
+              icon: Icons.inventory_2_outlined,
+              value: '${trends?['total_batches'] ?? batches.length}',
+              caption: 'Available batch records',
+              accent: const Color(0xFF39866B),
+            ),
+          ],
+        ),
+
+        const SizedBox(height: 22),
+
+        ResponsiveGrid(
+          minWidth: 460,
+
+          children: [
+            SurfaceCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+
+                children: [
+                  const SectionHeading(
+                    compact: true,
+
+                    title: 'Batch Status',
+
+                    subtitle: 'Current status of available batch records.',
+                  ),
+
+                  bar('Pending', bc('Pending'), AppColors.amber),
+
+                  bar('Classified', bc('Classified'), AppColors.green),
+
+                  bar('Flagged', bc('Flagged'), AppColors.red),
+                ],
+              ),
+            ),
+
+            SurfaceCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+
+                children: [
+                  SectionHeading(
+                    compact: true,
+
+                    title: 'Recent Activity',
+
+                    subtitle: 'Latest actions recorded across all users.',
+
+                    trailing: TextButton(
+                      onPressed: () => goTo(4),
+
+                      child: const Text('View All'),
+                    ),
+                  ),
+
+                  _CentralActivityList(activities.take(4).toList()),
+                ],
+              ),
+            ),
+          ],
+        ),
+
+        const SizedBox(height: 22),
+
+        SurfaceCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+
+            children: [
+              SectionHeading(
+                compact: true,
+
+                title: 'Recent Batch Records',
+
+                subtitle: 'Recently submitted cacao batches.',
+
+                trailing: TextButton(
+                  onPressed: () => goTo(2),
+
+                  child: const Text('View All'),
+                ),
+              ),
+
+              if (batches.isEmpty)
+                const EmptyNote('No batch records available.')
+              else
+                for (final b in batches.take(5))
+                  RecordTile(batch: b, onTap: () => onView(b)),
+            ],
+          ),
+        ),
+
+        const SizedBox(height: 22),
+
+        _FermentationStageChart(trends: trends),
+      ],
+    );
+  }
+}
+
+class _FermentationStageChart extends StatelessWidget {
+  final Map<String, dynamic>? trends;
+
+  const _FermentationStageChart({required this.trends});
+
+  static const _colors = [
+    Color(0xFFB77A35),
+    Color(0xFF7451B8),
+    Color(0xFF39866B),
+    Color(0xFF9B6650),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final stages = (trends?['stages'] as List? ?? const [])
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+
+    final values = stages
+        .map((stage) => (stage['count'] as num?)?.toDouble() ?? 0.0)
+        .toList();
+    final highest = values.isEmpty
+        ? 0.0
+        : values.reduce((a, b) => a > b ? a : b);
+    final maxY = highest <= 0 ? 4.0 : highest * 1.25;
+
+    return SurfaceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SectionHeading(
+            compact: true,
+            title: 'Fermentation Stage Analytics',
+            subtitle: 'Number of classified batches by fermentation stage.',
+          ),
+          if (trends == null)
+            const EmptyNote('Graph data will appear when the backend responds.')
+          else if (stages.isEmpty)
+            const EmptyNote('No classification data is available to graph yet.')
+          else ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 250,
+              child: BarChart(
+                BarChartData(
+                  maxY: maxY,
+                  minY: 0,
+                  alignment: BarChartAlignment.spaceAround,
+                  gridData: FlGridData(
+                    show: true,
+                    drawVerticalLine: false,
+                    horizontalInterval: maxY / 4,
+                    getDrawingHorizontalLine: (value) => FlLine(
+                      color: p.border.withValues(alpha: .75),
+                      strokeWidth: 1,
+                      dashArray: [4, 4],
+                    ),
+                  ),
+                  borderData: FlBorderData(show: false),
+                  titlesData: FlTitlesData(
+                    topTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false),
+                    ),
+                    rightTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false),
+                    ),
+                    leftTitles: AxisTitles(
+                      sideTitles: SideTitles(
+                        showTitles: true,
+                        reservedSize: 34,
+                        interval: maxY / 4,
+                        getTitlesWidget: (value, meta) => Text(
+                          value.toInt().toString(),
+                          style: TextStyle(fontSize: 10, color: p.muted),
+                        ),
+                      ),
+                    ),
+                    bottomTitles: AxisTitles(
+                      sideTitles: SideTitles(
+                        showTitles: true,
+                        reservedSize: 42,
+                        getTitlesWidget: (value, meta) {
+                          final index = value.toInt();
+                          if (index < 0 || index >= stages.length) {
+                            return const SizedBox.shrink();
+                          }
+                          final label = stageName('${stages[index]['stage']}');
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 9),
+                            child: SizedBox(
+                              width: 76,
+                              child: Text(
+                                label,
+                                maxLines: 2,
+                                textAlign: TextAlign.center,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 9.5, color: p.muted),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                  barTouchData: BarTouchData(
+                    enabled: true,
+                    touchTooltipData: BarTouchTooltipData(
+                      getTooltipItem: (group, groupIndex, rod, rodIndex) {
+                        final label = stageName('${stages[group.x]['stage']}');
+                        return BarTooltipItem(
+                          '$label\n${rod.toY.toInt()} batches',
+                          const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 11,
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  barGroups: [
+                    for (var i = 0; i < stages.length; i++)
+                      BarChartGroupData(
+                        x: i,
+                        barRods: [
+                          BarChartRodData(
+                            toY: values[i],
+                            width: stages.length > 5 ? 18 : 28,
+                            color: _colors[i % _colors.length],
+                            borderRadius: const BorderRadius.vertical(
+                              top: Radius.circular(7),
+                            ),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 16,
+              runSpacing: 8,
+              children: [
+                for (var i = 0; i < stages.length; i++)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 9,
+                        height: 9,
+                        decoration: BoxDecoration(
+                          color: _colors[i % _colors.length],
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        '${stageName('${stages[i]['stage']}')} · ${values[i].toInt()}',
+                        style: TextStyle(fontSize: 10.5, color: p.muted),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _Users extends StatefulWidget {
+  final List<AppUser> users;
+
+  final Future<void> Function() refresh;
+
+  const _Users({required this.users, required this.refresh});
+
+  @override
+  State<_Users> createState() => _UsersState();
+}
+
+class _UsersState extends State<_Users> {
+  String _q = '';
+  String _role = 'all';
+  int _tabIndex = 0;
+  int? _busyId;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      try {
+        await widget.refresh();
+      } catch (error) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Unable to load users: $error')));
+      }
+    });
+  }
+
+  Future<Map<String, dynamic>?> _farmerDialog({
+    AppUser? user,
+    required bool creating,
+  }) async {
+    final formKey = GlobalKey<FormState>();
+    final name = TextEditingController(text: user?.name ?? '');
+    final email = TextEditingController(text: user?.email ?? '');
+    final password = TextEditingController();
+    final contact = TextEditingController();
+    final address = TextEditingController();
+    final farmName = TextEditingController();
+    final farmLocation = TextEditingController();
+    final years = TextEditingController();
+
+    final result = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(creating ? 'Create Farmer Account' : 'Edit Farmer Account'),
+        content: SizedBox(
+          width: 440,
+          child: SingleChildScrollView(
+            child: Form(
+              key: formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextFormField(
+                    controller: name,
+                    decoration: const InputDecoration(labelText: 'Full name'),
+                    validator: (v) => v == null || v.trim().isEmpty
+                        ? 'Name is required'
+                        : null,
+                  ),
+                  TextFormField(
+                    controller: email,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: const InputDecoration(labelText: 'Email'),
+                    validator: (v) {
+                      if (v == null || !v.contains('@')) {
+                        return 'Enter a valid email';
+                      }
+                      return null;
+                    },
+                  ),
+                  if (creating)
+                    TextFormField(
+                      controller: password,
+                      obscureText: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Temporary password (minimum 8 characters)',
+                      ),
+                      validator: (v) => v == null || v.length < 8
+                          ? 'Password must be at least 8 characters'
+                          : null,
+                    ),
+                  TextField(
+                    controller: contact,
+                    decoration: const InputDecoration(
+                      labelText: 'Contact number',
+                    ),
+                  ),
+                  TextField(
+                    controller: address,
+                    decoration: const InputDecoration(labelText: 'Address'),
+                  ),
+                  TextField(
+                    controller: farmName,
+                    decoration: const InputDecoration(labelText: 'Farm name'),
+                  ),
+                  TextField(
+                    controller: farmLocation,
+                    decoration: const InputDecoration(
+                      labelText: 'Farm location',
+                    ),
+                  ),
+                  TextField(
+                    controller: years,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Years of farming experience',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (!formKey.currentState!.validate()) return;
+              Navigator.pop(dialogContext, {
+                'full_name': name.text.trim(),
+                'email': email.text.trim(),
+                'password': password.text,
+                'contact': contact.text.trim(),
+                'address': address.text.trim(),
+                'farm_name': farmName.text.trim(),
+                'farm_location': farmLocation.text.trim(),
+                'years_experience': years.text.trim().isEmpty
+                    ? null
+                    : int.tryParse(years.text.trim()),
+              });
+            },
+            child: Text(creating ? 'Create Account' : 'Save Changes'),
+          ),
+        ],
+      ),
+    );
+
+    name.dispose();
+    email.dispose();
+    password.dispose();
+    contact.dispose();
+    address.dispose();
+    farmName.dispose();
+    farmLocation.dispose();
+    years.dispose();
+    return result;
+  }
+
+  Future<void> _createFarmer() async {
+    final data = await _farmerDialog(creating: true);
+    if (data == null || !mounted) return;
+
+    setState(() => _busyId = -1);
+    try {
+      await CacaoApi.createFarmer(
+        fullName: data['full_name'] as String,
+        email: data['email'] as String,
+        password: data['password'] as String,
+        contact: data['contact'] as String,
+        address: data['address'] as String,
+        farmName: data['farm_name'] as String,
+        farmLocation: data['farm_location'] as String,
+        yearsExperience: data['years_experience'] as int?,
+      );
+      await widget.refresh();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Farmer account created successfully.')),
+      );
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _busyId = null);
+    }
+  }
+
+  Future<void> _editFarmer(AppUser user) async {
+    final id = int.tryParse(user.id);
+    if (id == null || user.roleKey != 'farmer') return;
+
+    final data = await _farmerDialog(user: user, creating: false);
+    if (data == null || !mounted) return;
+
+    setState(() => _busyId = id);
+    try {
+      data.remove('password');
+      await CacaoApi.updateFarmer(id, data);
+      await widget.refresh();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Farmer account updated successfully.')),
+      );
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _busyId = null);
+    }
+  }
+
+  Future<void> _toggleFarmerStatus(AppUser user) async {
+    final id = int.tryParse(user.id);
+    if (id == null || user.roleKey != 'farmer') return;
+
+    final activating = user.status != 'Active';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(activating ? 'Activate Farmer?' : 'Deactivate Farmer?'),
+        content: Text(
+          activating
+              ? 'Allow ${user.name} to access the system again?'
+              : 'Prevent ${user.name} from accessing the system? Existing records will be preserved.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(activating ? 'Activate' : 'Deactivate'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _busyId = id);
+    try {
+      await CacaoApi.setFarmerActive(id, activating);
+      await widget.refresh();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            activating
+                ? 'Farmer account activated.'
+                : 'Farmer account deactivated.',
+          ),
+        ),
+      );
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _busyId = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final list = widget.users.where((u) {
+      final q = _q.toLowerCase();
+      final matchesQuery =
+          q.isEmpty ||
+          u.name.toLowerCase().contains(q) ||
+          u.email.toLowerCase().contains(q) ||
+          u.id.toLowerCase().contains(q);
+      return matchesQuery && (_role == 'all' || u.roleKey == _role);
+    }).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionHeading(
+          title: 'User Management',
+          subtitle: 'Manage farmer accounts and review system activity.',
+        ),
+        Wrap(
+          spacing: 10,
+          children: [
+            ChoiceChip(
+              avatar: const Icon(Icons.people_alt_outlined, size: 16),
+              label: const Text('Users'),
+              selected: _tabIndex == 0,
+              onSelected: (_) => setState(() => _tabIndex = 0),
+            ),
+            ChoiceChip(
+              avatar: const Icon(Icons.history, size: 16),
+              label: const Text('Activity Log'),
+              selected: _tabIndex == 1,
+              onSelected: (_) => setState(() => _tabIndex = 1),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (_tabIndex == 0)
+          SurfaceCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    SizedBox(
+                      width: 320,
+                      child: TextField(
+                        onChanged: (v) => setState(() => _q = v),
+                        decoration: const InputDecoration(
+                          prefixIcon: Icon(Icons.search),
+                          hintText: 'Search name, email, or ID',
+                          isDense: true,
+                          filled: true,
+                          fillColor: Color(0xFFFAF7F2),
+                          contentPadding: EdgeInsets.symmetric(
+                            vertical: 15,
+                            horizontal: 14,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.all(Radius.circular(12)),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.all(Radius.circular(12)),
+                            borderSide: BorderSide(color: Color(0xFFE7DED3)),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.all(Radius.circular(12)),
+                            borderSide: BorderSide(
+                              color: Color(0xFF7451B8),
+                              width: 1.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    DropdownButton<String>(
+                      value: _role,
+                      underline: const SizedBox.shrink(),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'all',
+                          child: Text('All Roles'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'farmer',
+                          child: Text('Farmer'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'admin',
+                          child: Text('Administrator'),
+                        ),
+                      ],
+                      onChanged: (v) => setState(() => _role = v ?? 'all'),
+                    ),
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF7451B8),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 15,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      onPressed: _busyId == null ? _createFarmer : null,
+                      icon: const Icon(Icons.person_add_alt_1),
+                      label: const Text('Add Farmer'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                if (list.isEmpty)
+                  const EmptyNote('No user records found.')
+                else
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: DataTable(
+                      headingRowHeight: 46,
+                      dataRowMinHeight: 58,
+                      dataRowMaxHeight: 68,
+                      horizontalMargin: 18,
+                      columnSpacing: 26,
+                      headingTextStyle: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: p.muted,
+                      ),
+                      columns: const [
+                        DataColumn(label: Text('USER')),
+                        DataColumn(label: Text('EMAIL')),
+                        DataColumn(label: Text('ROLE')),
+                        DataColumn(label: Text('STATUS')),
+                        DataColumn(label: Text('ACTION')),
+                      ],
+                      rows: [
+                        for (final u in list)
+                          DataRow(
+                            cells: [
+                              DataCell(
+                                Text(
+                                  u.name,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  u.email,
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  u.role,
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  u.status,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: u.status == 'Active'
+                                        ? Colors.green
+                                        : p.muted,
+                                  ),
+                                ),
+                              ),
+                              DataCell(
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    TextButton(
+                                      child: const Text('View'),
+                                      onPressed: () => showDetailsDialog(
+                                        context,
+                                        'User Details',
+                                        [
+                                          DetailRow('Name', u.name),
+                                          DetailRow('Email', u.email),
+                                          DetailRow('Role', u.role),
+                                          DetailRow('Status', u.status),
+                                          DetailRow('User ID', u.id),
+                                        ],
+                                      ),
+                                    ),
+                                    if (u.roleKey == 'farmer') ...[
+                                      TextButton(
+                                        onPressed: _busyId == int.tryParse(u.id)
+                                            ? null
+                                            : () => _editFarmer(u),
+                                        child: const Text('Edit'),
+                                      ),
+                                      TextButton(
+                                        onPressed: _busyId == int.tryParse(u.id)
+                                            ? null
+                                            : () => _toggleFarmerStatus(u),
+                                        child: Text(
+                                          u.status == 'Active'
+                                              ? 'Deactivate'
+                                              : 'Activate',
+                                        ),
+                                      ),
+                                    ] else
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                        ),
+                                        child: Text(
+                                          'Protected',
+                                          style: TextStyle(
+                                            color: p.muted,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                      ),
+                                    if (_busyId == int.tryParse(u.id) ||
+                                        _busyId == -1)
+                                      const Padding(
+                                        padding: EdgeInsets.only(left: 6),
+                                        child: SizedBox(
+                                          width: 18,
+                                          height: 18,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          )
+        else
+          const _Activity(),
+      ],
+    );
+  }
+}
+
+class _Classifications extends StatelessWidget {
+  final List<Batch> batches;
+
+  const _Classifications({required this.batches});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+
+    final list = batches.where((b) => b.status != 'Pending').toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+
+      children: [
+        const SectionHeading(
+          title: 'Classification Monitoring',
+
+          subtitle: 'Review results returned by the classification model.',
+        ),
+
+        SurfaceCard(
+          child: list.isEmpty
+              ? const EmptyNote(
+                  'No classification results are available yet. Results will appear here once the backend returns them.',
+                )
+              : Column(
+                  children: [
+                    for (final b in list)
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 10),
+
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 16,
+                        ),
+
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFCFAF7),
+
+                          borderRadius: BorderRadius.circular(14),
+
+                          border: Border.all(color: p.border),
+                        ),
+
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+
+                                children: [
+                                  Text(
+                                    b.name,
+
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w800,
+
+                                      color: p.text,
+                                    ),
+                                  ),
+
+                                  Text(
+                                    '${b.stageLabel} · ${b.confidenceLabel}',
+
+                                    style: TextStyle(
+                                      fontSize: 12,
+
+                                      color: p.muted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+
+                            StatusBadge(b.status),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CentralActivityList extends StatelessWidget {
+  final List<Map<String, dynamic>> items;
+  const _CentralActivityList(this.items);
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    if (items.isEmpty) return const EmptyNote('No activity recorded yet.');
+
+    return Column(
+      children: [
+        for (final item in items)
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: p.soft,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: p.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.history, size: 20, color: p.accent),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        '${item['action'] ?? 'Unknown action'}',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13,
+                          color: p.text,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '${item['user_role'] ?? 'Unknown role'}',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: p.accent,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'User: ${item['user_name'] ?? 'Unknown user'}',
+                  style: TextStyle(fontSize: 12, color: p.text),
+                ),
+                if ('${item['details'] ?? ''}'.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    '${item['details']}',
+                    style: TextStyle(fontSize: 11.5, color: p.muted),
+                  ),
+                ],
+                const SizedBox(height: 6),
+                Text(
+                  _activityDate(item['created_at']),
+                  style: TextStyle(fontSize: 10.5, color: p.muted),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+String _activityDate(dynamic value) {
+  final parsed = DateTime.tryParse('$value');
+  if (parsed == null) return 'Unknown date';
+  return fmtDate(parsed.toLocal());
+}
+
+class _Activity extends ConsumerWidget {
+  const _Activity();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final activitiesAsync = ref.watch(adminActivitiesProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionHeading(
+          title: 'System Activity',
+          subtitle: 'Centralized activity logs from all registered users.',
+          trailing: OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Colors.white,
+              side: const BorderSide(color: Colors.white54),
+            ),
+            onPressed: () => ref.invalidate(adminActivitiesProvider),
+            icon: const Icon(Icons.refresh, size: 16),
+            label: const Text('Refresh'),
+          ),
+        ),
+        SurfaceCard(
+          child: activitiesAsync.when(
+            loading: () => const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: CircularProgressIndicator()),
+            ),
+            error: (error, stack) => Column(
+              children: [
+                const EmptyNote('Unable to load system activity.'),
+                TextButton(
+                  onPressed: () => ref.invalidate(adminActivitiesProvider),
+                  child: const Text('Try Again'),
+                ),
+              ],
+            ),
+            data: (activities) => _CentralActivityList(activities),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Profile extends StatelessWidget {
+  final AppUser user;
+
+  const _Profile({required this.user});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+
+      children: [
+        const SectionHeading(
+          title: 'My Profile',
+
+          subtitle: 'Administrator account information.',
+        ),
+
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+
+            child: SurfaceCard(
+              child: Column(
+                children: [
+                  const CircleAvatar(
+                    radius: 38,
+
+                    backgroundColor: Color(0xFF4B3026),
+
+                    child: Icon(
+                      Icons.admin_panel_settings_outlined,
+
+                      size: 36,
+
+                      color: Colors.white,
+                    ),
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  Text(
+                    user.name,
+
+                    style: TextStyle(
+                      fontSize: 20,
+
+                      fontWeight: FontWeight.w800,
+
+                      color: p.text,
+                    ),
+                  ),
+
+                  Text(user.email, style: TextStyle(color: p.muted)),
+
+                  Divider(height: 28, color: p.border),
+
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+
+                    children: [
+                      Text('Account Role', style: TextStyle(color: p.muted)),
+
+                      Text(
+                        user.role,
+
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+
+                          color: p.text,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

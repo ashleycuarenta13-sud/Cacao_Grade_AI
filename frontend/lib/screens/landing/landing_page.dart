@@ -21,6 +21,7 @@ class _C {
   static const softText = Color(0xFFE6D8CF);
   static const dimText = Color(0xFFD9C9BE);
   static const barrier = Color(0x8C120805);
+  static const authBarrier = Color(0xCC120805);
 }
 
 TextStyle _sans(
@@ -95,6 +96,7 @@ class _LandingPageState extends ConsumerState<LandingPage> {
     // Same behaviour as the web frontend's session guard: a stored session
     // goes straight to its own dashboard.
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final user = ref.read(authProvider);
       if (user != null && mounted) _openDashboard(user);
     });
@@ -128,7 +130,7 @@ class _LandingPageState extends ConsumerState<LandingPage> {
 
   void _openAuth() => showDialog(
     context: context,
-    barrierColor: _C.barrier,
+    barrierColor: _C.authBarrier,
     builder: (_) => const AuthDialog(),
   );
 
@@ -240,7 +242,6 @@ class _LandingPageState extends ConsumerState<LandingPage> {
               link('About', () => _scrollTo('about')),
               link('How It Works', () => _scrollTo('how')),
               link('Developers', _openDevs),
-              const SizedBox(width: 10),
               if (session == null)
                 _primaryBtn('Login', _openAuth, compact: true)
               else ...[

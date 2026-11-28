@@ -1,0 +1,45 @@
+{
+  "class_labels": [
+    "unfermented",
+    "partially_fermented",
+    "well_fermented",
+    "over_fermented"
+  ],
+  "best_validation_macro_recall": 0.9129723707664884,
+  "test_accuracy": 0.8698884758364313,
+  "test_macro_recall": 0.8342281639928699,
+  "test_class_recalls": {
+    "unfermented": 0.8666666666666667,
+    "partially_fermented": 0.9058823529411765,
+    "well_fermented": 0.6363636363636364,
+    "over_fermented": 0.928
+  },
+  "test_confusion_matrix": [
+    [
+      13,
+      1,
+      1,
+      0
+    ],
+    [
+      3,
+      77,
+      5,
+      0
+    ],
+    [
+      0,
+      6,
+      28,
+      10
+    ],
+    [
+      0,
+      0,
+      9,
+      116
+    ]
+  ],
+  "training_epochs": 20,
+  "elapsed_seconds": 1442.26
+}

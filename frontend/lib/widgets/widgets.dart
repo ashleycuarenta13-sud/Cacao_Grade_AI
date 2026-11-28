@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import 'package:cacao/constants/app_constants.dart';
 import 'package:cacao/models/models.dart';
+import 'package:cacao/services/api_service.dart';
 import 'package:cacao/theme.dart';
 
 String fmtDate(DateTime d) => DateFormat('MMM d, y').format(d);
@@ -269,26 +271,52 @@ class StatCard extends StatelessWidget {
 
 class StatusBadge extends StatelessWidget {
   final String status;
+  final bool adminContrast;
 
-  const StatusBadge(this.status, {super.key});
+  const StatusBadge(this.status, {super.key, this.adminContrast = false});
 
   @override
   Widget build(BuildContext context) {
-    final c = status == 'Classified'
+    final normalized = status.trim().toLowerCase();
+    final p = Pal.of(context);
+    final c =
+        {'classified', 'verified', 'active', 'completed'}.contains(normalized)
         ? AppColors.green
-        : status == 'Flagged'
+        : {'flagged', 'inactive', 'rejected', 'failed'}.contains(normalized)
         ? AppColors.red
         : AppColors.amber;
+    final foreground = !adminContrast
+        ? c
+        : p.dark
+        ? {'classified', 'verified', 'active', 'completed'}.contains(normalized)
+              ? const Color(0xFFA7D39B)
+              : {
+                  'flagged',
+                  'inactive',
+                  'rejected',
+                  'failed',
+                }.contains(normalized)
+              ? const Color(0xFFFF9C92)
+              : AppColors.gold
+        : {'classified', 'verified', 'active', 'completed'}.contains(normalized)
+        ? const Color(0xFF3B6334)
+        : {'flagged', 'inactive', 'rejected', 'failed'}.contains(normalized)
+        ? const Color(0xFF8F302A)
+        : const Color(0xFF795000);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: c.withValues(alpha: 0.16),
+        color: c.withValues(alpha: adminContrast && p.dark ? 0.24 : 0.16),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
         status,
-        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: c),
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+          color: foreground,
+        ),
       ),
     );
   }
@@ -460,13 +488,15 @@ class DetailRow extends StatelessWidget {
 Future<void> showDetailsDialog(
   BuildContext context,
   String title,
-  List<DetailRow> rows,
-) {
+  List<DetailRow> rows, {
+  Widget? header,
+  String? sectionTitle,
+}) {
   final p = Pal.of(context);
 
   return showDialog(
     context: context,
-    builder: (_) => Dialog(
+    builder: (dialogContext) => Dialog(
       backgroundColor: p.card,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       child: ConstrainedBox(
@@ -490,8 +520,8 @@ Future<void> showDetailsDialog(
                     ),
                   ),
                   IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close),
+                    onPressed: () => Navigator.of(dialogContext).pop(),
+                    icon: Icon(Icons.close, color: p.text),
                   ),
                 ],
               ),
@@ -499,7 +529,24 @@ Future<void> showDetailsDialog(
                 child: SingleChildScrollView(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    children: rows,
+                    children: [
+                      if (header != null) ...[
+                        header,
+                        const SizedBox(height: 18),
+                      ],
+                      if (sectionTitle != null) ...[
+                        Text(
+                          sectionTitle,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            color: p.text,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                      ],
+                      ...rows,
+                    ],
                   ),
                 ),
               ),
@@ -511,25 +558,337 @@ Future<void> showDetailsDialog(
   );
 }
 
-List<DetailRow> batchDetailRows(Batch b) => [
-  DetailRow('Batch Name', b.name),
-  DetailRow('Batch ID', b.id),
-  DetailRow('Filename', b.fileName),
-  DetailRow('Date Submitted', fmtDate(b.createdAt)),
-  DetailRow('Classification', b.stageLabel),
-  DetailRow('Status', b.status),
-  DetailRow('Confidence', b.confidenceLabel),
-  DetailRow('Batch Notes', b.notes),
-  DetailRow('Quality Notes', b.qualityNotes),
-];
+/// Opens the admin batch dialog with the photo attached to that exact batch.
+///
+/// The image URL is resolved through the existing authenticated batch-detail
+/// endpoint. The loader is injectable so the preview can be tested without a
+/// live backend.
+Future<void> showBatchDetailsDialog(
+  BuildContext context,
+  Batch batch, {
+  Future<String?> Function(Batch)? imageUrlLoader,
+}) {
+  return showDetailsDialog(
+    context,
+    'Batch Record Details',
+    batchDetailRows(batch, includeAiNotes: true),
+    header: BatchImagePreview(batch: batch, imageUrlLoader: imageUrlLoader),
+    sectionTitle: 'Batch Information',
+  );
+}
+
+/// Finds the newest stored photo path in `GET /api/batches/{id}`.
+Future<String?> fetchBatchImageUrl(Batch batch) async {
+  final id = int.tryParse(batch.id.trim());
+  if (id == null) return null;
+
+  final detail = await CacaoApi.fetchBatchDetail(id);
+  final records = detail['records'];
+  if (records is! List) return null;
+
+  for (final record in records) {
+    if (record is! Map) continue;
+    final path = '${record['image_url'] ?? ''}'.trim();
+    if (path.isNotEmpty) return path;
+  }
+  return null;
+}
+
+String _resolveBatchImageUrl(String path) {
+  final value = path.trim();
+  if (value.startsWith('http://') || value.startsWith('https://')) {
+    return value;
+  }
+  if (value.startsWith('/')) return '$kApiBaseUrl$value';
+  return '$kApiBaseUrl/$value';
+}
+
+/// Batch-specific image preview with loading, missing, and error states.
+class BatchImagePreview extends StatefulWidget {
+  final Batch batch;
+  final Future<String?> Function(Batch)? imageUrlLoader;
+
+  const BatchImagePreview({
+    super.key,
+    required this.batch,
+    this.imageUrlLoader,
+  });
+
+  @override
+  State<BatchImagePreview> createState() => _BatchImagePreviewState();
+}
+
+class _BatchImagePreviewState extends State<BatchImagePreview> {
+  late final Future<String?> _imageUrlFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _imageUrlFuture = (widget.imageUrlLoader ?? fetchBatchImageUrl)(
+      widget.batch,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<String?>(
+      future: _imageUrlFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const _BatchImageFrame(
+            child: _BatchImageStatus(
+              icon: Icons.image_outlined,
+              label: 'Loading image…',
+              subtitle: 'Fetching the photo attached to this batch.',
+            ),
+          );
+        }
+
+        if (snapshot.hasError ||
+            !snapshot.hasData ||
+            snapshot.data!.trim().isEmpty) {
+          return const _BatchImageFrame(
+            child: _BatchImageStatus(
+              icon: Icons.image_not_supported_outlined,
+              label: 'Image not available',
+              subtitle: 'The batch details can still be reviewed below.',
+            ),
+          );
+        }
+
+        return _BatchNetworkImage(url: _resolveBatchImageUrl(snapshot.data!));
+      },
+    );
+  }
+}
+
+class _BatchImageFrame extends StatelessWidget {
+  final Widget child;
+
+  const _BatchImageFrame({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 150, maxHeight: 200),
+      child: AspectRatio(
+        aspectRatio: 1.6,
+        child: Container(
+          width: double.infinity,
+          decoration: BoxDecoration(
+            color: p.soft,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: p.border),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+class _BatchImageStatus extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String subtitle;
+
+  const _BatchImageStatus({
+    required this.icon,
+    required this.label,
+    required this.subtitle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 26, color: p.muted),
+            const SizedBox(height: 8),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: p.text,
+              ),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              subtitle,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 10.5, color: p.muted),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BatchNetworkImage extends StatelessWidget {
+  final String url;
+
+  const _BatchNetworkImage({required this.url});
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'Enlarge batch image',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () => showBatchImagePreview(context, url),
+          child: Image.network(
+            url,
+            fit: BoxFit.contain,
+            filterQuality: FilterQuality.high,
+            loadingBuilder: (context, child, progress) {
+              if (progress == null) return child;
+              final expected = progress.expectedTotalBytes;
+              return Center(
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  value: expected == null
+                      ? null
+                      : progress.cumulativeBytesLoaded / expected,
+                ),
+              );
+            },
+            errorBuilder: (_, _, _) => const _BatchImageStatus(
+              icon: Icons.broken_image_outlined,
+              label: 'Image not available',
+              subtitle: 'The uploaded photo could not be loaded.',
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Opens the enlarged, proportions-preserving batch image overlay.
+Future<void> showBatchImagePreview(BuildContext context, String url) {
+  final p = Pal.of(context);
+
+  return showDialog(
+    context: context,
+    builder: (previewContext) => Dialog(
+      backgroundColor: p.card,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 900,
+          maxHeight: MediaQuery.of(previewContext).size.height * 0.85,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Batch Image',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: p.text,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(previewContext).pop(),
+                    icon: Icon(Icons.close, color: p.text),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Flexible(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    color: p.soft,
+                    child: Image.network(
+                      url,
+                      fit: BoxFit.contain,
+                      filterQuality: FilterQuality.high,
+                      loadingBuilder: (context, child, progress) {
+                        if (progress == null) return child;
+                        final expected = progress.expectedTotalBytes;
+                        return Center(
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            value: expected == null
+                                ? null
+                                : progress.cumulativeBytesLoaded / expected,
+                          ),
+                        );
+                      },
+                      errorBuilder: (_, _, _) => const _BatchImageStatus(
+                        icon: Icons.broken_image_outlined,
+                        label: 'Image not available',
+                        subtitle: 'The uploaded photo could not be loaded.',
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+List<DetailRow> batchDetailRows(Batch b, {bool includeAiNotes = false}) {
+  final rows = <DetailRow>[
+    DetailRow('Batch Name', b.name),
+    DetailRow('Batch ID', b.id),
+    DetailRow('Image Filename', b.fileName),
+    DetailRow('Date Submitted', fmtDate(b.createdAt)),
+    DetailRow('Fermentation Classification', b.stageLabel),
+    DetailRow('Status', b.status),
+    DetailRow('Prediction Confidence', b.confidenceLabel),
+  ];
+
+  // These come from the classification record, never from a farmer input.
+  if (includeAiNotes && (b.qualityNotes ?? '').trim().isNotEmpty) {
+    rows.add(DetailRow('AI Quality Notes', b.qualityNotes ?? ''));
+  }
+  if (includeAiNotes && (b.recommendation ?? '').trim().isNotEmpty) {
+    rows.add(DetailRow('AI Recommendation', b.recommendation ?? ''));
+  }
+
+  return rows;
+}
 
 // Search + status filter + table.
 // Used by the staff and admin batch pages.
 class BatchBrowser extends StatefulWidget {
   final List<Batch> batches;
   final void Function(Batch) onView;
+  final bool adminTableLayout;
 
-  const BatchBrowser({super.key, required this.batches, required this.onView});
+  const BatchBrowser({
+    super.key,
+    required this.batches,
+    required this.onView,
+    this.adminTableLayout = false,
+  });
 
   @override
   State<BatchBrowser> createState() => _BatchBrowserState();
@@ -538,131 +897,700 @@ class BatchBrowser extends StatefulWidget {
 class _BatchBrowserState extends State<BatchBrowser> {
   String _q = '';
   String _status = 'all';
+  String _classification = 'all';
+  DateTime? _startDate;
+  DateTime? _endDate;
+  int _page = 0;
+  final ScrollController _tableScrollController = ScrollController();
+
+  static const _pageSize = 10;
+  static const _statusOptions = ['Classified', 'Pending'];
+
+  @override
+  void dispose() {
+    _tableScrollController.dispose();
+    super.dispose();
+  }
+
+  static String _stageKey(String raw) => raw
+      .trim()
+      .toLowerCase()
+      .replaceAll('-', '_')
+      .replaceAll(RegExp(r'\s+'), '_');
+
+  static bool _isCompletedBatch(Batch b) {
+    final status = b.status.trim().toLowerCase();
+    return b.recordCount > 0 &&
+        !{'pending', 'failed', 'unclassified'}.contains(status) &&
+        (b.stage ?? '').trim().isNotEmpty;
+  }
+
+  Widget _summaryCard(
+    Pal p, {
+    required IconData icon,
+    required String label,
+    required int value,
+  }) {
+    return SurfaceCard(
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: AppColors.violet.withValues(alpha: p.dark ? .20 : .10),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              icon,
+              size: 17,
+              color: p.dark ? AppColors.gold : AppColors.violet,
+            ),
+          ),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 10.5, color: p.muted),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '$value',
+                  style: TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                    color: p.text,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _pickDate({required bool start}) async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: (start ? _startDate : _endDate) ?? DateTime.now(),
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      if (start) {
+        _startDate = picked;
+      } else {
+        _endDate = picked;
+      }
+      _page = 0;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
 
+    Widget tableValue(
+      String value, {
+      required TextStyle style,
+      int maxLines = 2,
+    }) {
+      final text = Text(
+        value,
+        maxLines: maxLines,
+        overflow: TextOverflow.ellipsis,
+        style: style,
+      );
+      if (!widget.adminTableLayout || value.trim().isEmpty) return text;
+      return Tooltip(message: value, child: text);
+    }
+
+    final totalBatches = widget.batches.length;
+    final classifiedBatches = widget.batches.where(_isCompletedBatch).length;
+    final pendingBatches = widget.batches
+        .where((b) => b.status.trim().toLowerCase() == 'pending')
+        .length;
+    final farmerCount = widget.batches
+        .map((b) => b.farmer.trim())
+        .where((name) => name.isNotEmpty)
+        .toSet()
+        .length;
+
+    final stageOptions = <String>{
+      for (final b in widget.batches)
+        if ((b.stage ?? '').trim().isNotEmpty) _stageKey(b.stage!),
+    }.toList()..sort((a, b) => stageName(a).compareTo(stageName(b)));
+    final selectedStatus = _statusOptions.firstWhere(
+      (status) => status.toLowerCase() == _status.trim().toLowerCase(),
+      orElse: () => 'all',
+    );
+    final hasFilters =
+        _q.trim().isNotEmpty ||
+        selectedStatus != 'all' ||
+        _classification != 'all' ||
+        _startDate != null ||
+        _endDate != null;
+
     final list = widget.batches.where((b) {
       final q = _q.toLowerCase();
-
-      final matchQ =
+      final matchesQuery =
           q.isEmpty ||
           b.name.toLowerCase().contains(q) ||
           b.id.toLowerCase().contains(q) ||
+          b.farmer.toLowerCase().contains(q) ||
           b.fileName.toLowerCase().contains(q);
-
-      return matchQ && (_status == 'all' || b.status == _status);
+      final matchesStatus =
+          selectedStatus == 'all' ||
+          b.status.trim().toLowerCase() == selectedStatus.toLowerCase();
+      final matchesClassification =
+          _classification == 'all' ||
+          _stageKey(b.stage ?? '') == _classification;
+      final submitted = b.createdAt;
+      final matchesStart =
+          _startDate == null ||
+          (submitted.year > _startDate!.year ||
+              (submitted.year == _startDate!.year &&
+                  (submitted.month > _startDate!.month ||
+                      (submitted.month == _startDate!.month &&
+                          submitted.day >= _startDate!.day))));
+      final matchesEnd =
+          _endDate == null ||
+          (submitted.year < _endDate!.year ||
+              (submitted.year == _endDate!.year &&
+                  (submitted.month < _endDate!.month ||
+                      (submitted.month == _endDate!.month &&
+                          submitted.day <= _endDate!.day))));
+      return matchesQuery &&
+          matchesStatus &&
+          matchesClassification &&
+          matchesStart &&
+          matchesEnd;
     }).toList();
+
+    final pageCount = (list.length / _pageSize).ceil().clamp(1, 1 << 30);
+    final effectivePage = _page.clamp(0, pageCount - 1);
+    final start = effectivePage * _pageSize;
+    final pageRows = list.skip(start).take(_pageSize).toList();
+
+    Widget dateButton(DateTime? value, bool isStart) {
+      return SizedBox(
+        height: 46,
+        child: OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: p.text,
+            side: BorderSide(color: p.border),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          onPressed: () => _pickDate(start: isStart),
+          icon: const Icon(Icons.date_range, size: 16),
+          label: Text(
+            value == null
+                ? (isStart ? 'From Date' : 'To Date')
+                : fmtDate(value),
+          ),
+        ),
+      );
+    }
 
     return SurfaceCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          ResponsiveGrid(
+            minWidth: 150,
+            gap: 10,
             children: [
-              SizedBox(
-                width: 280,
-                child: TextField(
-                  onChanged: (v) {
-                    setState(() => _q = v);
-                  },
-                  decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.search),
-                    hintText: 'Search batch name, ID, or file',
-                    isDense: true,
-                    border: OutlineInputBorder(),
-                  ),
-                ),
+              _summaryCard(
+                p,
+                icon: Icons.inventory_2_outlined,
+                label: 'Total Batch Records',
+                value: totalBatches,
               ),
-              DropdownButton<String>(
-                value: _status,
-                underline: const SizedBox.shrink(),
-                items: const [
-                  DropdownMenuItem(value: 'all', child: Text('All Statuses')),
-                  DropdownMenuItem(value: 'Pending', child: Text('Pending')),
-                  DropdownMenuItem(
-                    value: 'Classified',
-                    child: Text('Classified'),
-                  ),
-                  DropdownMenuItem(value: 'Flagged', child: Text('Flagged')),
-                ],
-                onChanged: (v) {
-                  setState(() {
-                    _status = v ?? 'all';
-                  });
-                },
+              _summaryCard(
+                p,
+                icon: Icons.check_circle_outline,
+                label: 'Completed Classifications',
+                value: classifiedBatches,
+              ),
+              _summaryCard(
+                p,
+                icon: Icons.hourglass_empty,
+                label: 'Pending Classifications',
+                value: pendingBatches,
+              ),
+              _summaryCard(
+                p,
+                icon: Icons.people_outline,
+                label: 'Submitting Producers',
+                value: farmerCount,
               ),
             ],
           ),
-          const SizedBox(height: 14),
-          if (list.isEmpty)
-            const EmptyNote('No batch records found.')
-          else
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: DataTable(
-                headingTextStyle: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                  color: p.muted,
-                ),
-                columns: const [
-                  DataColumn(label: Text('BATCH')),
-                  DataColumn(label: Text('DATE')),
-                  DataColumn(label: Text('CLASSIFICATION')),
-                  DataColumn(label: Text('STATUS')),
-                  DataColumn(label: Text('ACTION')),
+          const SizedBox(height: 16),
+          LayoutBuilder(
+            builder: (context, box) {
+              final narrow = box.maxWidth < 860;
+              return Wrap(
+                spacing: 10,
+                runSpacing: 12,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  SizedBox(
+                    width: narrow ? box.maxWidth : 280,
+                    height: 46,
+                    child: TextField(
+                      onChanged: (v) => setState(() {
+                        _q = v;
+                        _page = 0;
+                      }),
+                      decoration: InputDecoration(
+                        prefixIcon: const Icon(Icons.search, size: 19),
+                        hintText: 'Search batch name, ID, producer, or file',
+                        isDense: true,
+                        filled: true,
+                        fillColor: p.soft.withValues(alpha: .55),
+                        contentPadding: const EdgeInsets.symmetric(
+                          vertical: 13,
+                          horizontal: 14,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: BorderSide(color: p.border),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: BorderSide(color: p.border),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: BorderSide(
+                            color: AppColors.violet,
+                            width: 1.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: narrow ? box.maxWidth : 180,
+                    height: 46,
+                    child: DropdownButtonFormField<String>(
+                      initialValue: stageOptions.contains(_classification)
+                          ? _classification
+                          : 'all',
+                      isDense: true,
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: BorderSide(color: p.border),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: BorderSide(color: p.border),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: const BorderSide(
+                            color: AppColors.violet,
+                            width: 1.5,
+                          ),
+                        ),
+                      ),
+                      items: [
+                        const DropdownMenuItem(
+                          value: 'all',
+                          child: Text('All Categories'),
+                        ),
+                        for (final stage in stageOptions)
+                          DropdownMenuItem(
+                            value: stage,
+                            child: Text(
+                              stageName(stage),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                      onChanged: (v) => setState(() {
+                        _classification = v ?? 'all';
+                        _page = 0;
+                      }),
+                    ),
+                  ),
+                  SizedBox(
+                    width: narrow ? box.maxWidth : 160,
+                    height: 46,
+                    child: DropdownButtonFormField<String>(
+                      initialValue: selectedStatus,
+                      isDense: true,
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: BorderSide(color: p.border),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: BorderSide(color: p.border),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: const BorderSide(
+                            color: AppColors.violet,
+                            width: 1.5,
+                          ),
+                        ),
+                      ),
+                      items: [
+                        const DropdownMenuItem(
+                          value: 'all',
+                          child: Text('All Statuses'),
+                        ),
+                        for (final status in _statusOptions)
+                          DropdownMenuItem(value: status, child: Text(status)),
+                      ],
+                      onChanged: (v) => setState(() {
+                        _status = v ?? 'all';
+                        _page = 0;
+                      }),
+                    ),
+                  ),
+                  dateButton(_startDate, true),
+                  dateButton(_endDate, false),
+                  if (hasFilters)
+                    SizedBox(
+                      height: 46,
+                      child: TextButton.icon(
+                        style: TextButton.styleFrom(foregroundColor: p.muted),
+                        onPressed: () => setState(() {
+                          _q = '';
+                          _status = 'all';
+                          _classification = 'all';
+                          _startDate = null;
+                          _endDate = null;
+                          _page = 0;
+                        }),
+                        icon: const Icon(Icons.close, size: 15),
+                        label: const Text('Clear Filters'),
+                      ),
+                    ),
                 ],
-                rows: list.map((b) {
-                  return DataRow(
-                    cells: [
-                      DataCell(
-                        Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
+              );
+            },
+          ),
+          const SizedBox(height: 16),
+          if (list.isEmpty)
+            EmptyNote(
+              hasFilters
+                  ? 'No batches match the current filters.'
+                  : 'No batch records found.',
+            )
+          else ...[
+            LayoutBuilder(
+              builder: (context, box) {
+                // Keep header labels and badges readable; narrower viewports
+                // scroll the table horizontally instead of squeezing columns.
+                final minTableWidth = widget.adminTableLayout ? 1600.0 : 1320.0;
+                final tableScroll = SingleChildScrollView(
+                  controller: widget.adminTableLayout
+                      ? _tableScrollController
+                      : null,
+                  scrollDirection: Axis.horizontal,
+                  child: SizedBox(
+                    width: box.maxWidth < minTableWidth
+                        ? minTableWidth
+                        : box.maxWidth,
+                    child: DataTable(
+                      headingRowColor: WidgetStateProperty.all(p.soft),
+                      headingRowHeight: 44,
+                      dataRowMinHeight: 60,
+                      dataRowMaxHeight: 70,
+                      horizontalMargin: 16,
+                      columnSpacing: 14,
+                      border: TableBorder(
+                        horizontalInside: BorderSide(
+                          color: p.border.withValues(alpha: .7),
+                        ),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      headingTextStyle: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.6,
+                        color: p.muted,
+                      ),
+                      dataTextStyle: TextStyle(fontSize: 12, color: p.text),
+                      columns: [
+                        DataColumn(
+                          columnWidth: FlexColumnWidth(
+                            widget.adminTableLayout ? 2.2 : 2.3,
+                          ),
+                          label: Text(
+                            'BATCH RECORD',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        DataColumn(
+                          columnWidth: FlexColumnWidth(
+                            widget.adminTableLayout ? 1.6 : 1.5,
+                          ),
+                          label: Text(
+                            'PRODUCER',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        DataColumn(
+                          columnWidth: FlexColumnWidth(
+                            widget.adminTableLayout ? 1.1 : 1.2,
+                          ),
+                          label: Text(
+                            'BATCH ID',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        DataColumn(
+                          columnWidth: FlexColumnWidth(
+                            widget.adminTableLayout ? 2.7 : 2.0,
+                          ),
+                          label: Text(
+                            'IMAGE FILE',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        DataColumn(
+                          columnWidth: FlexColumnWidth(
+                            widget.adminTableLayout ? 1.5 : 1.8,
+                          ),
+                          label: Text(
+                            'DATE SUBMITTED',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        DataColumn(
+                          columnWidth: FlexColumnWidth(
+                            widget.adminTableLayout ? 2.3 : 1.8,
+                          ),
+                          label: Text(
+                            widget.adminTableLayout
+                                ? 'CLASSIFICATION'
+                                : 'ASSESSMENT',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        DataColumn(
+                          columnWidth: FlexColumnWidth(
+                            widget.adminTableLayout ? 1.3 : 1.1,
+                          ),
+                          label: Text(
+                            'STATUS',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        DataColumn(
+                          columnWidth: FlexColumnWidth(
+                            widget.adminTableLayout ? 1.3 : 0.9,
+                          ),
+                          label: Text(
+                            'ACTIONS',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                      rows: pageRows.map((b) {
+                        final fileName = b.fileName.isEmpty
+                            ? 'No Image'
+                            : b.fileName;
+                        final fileCell = Row(
                           children: [
-                            Text(
-                              b.name,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 13,
+                            Icon(
+                              Icons.image_outlined,
+                              size: 14,
+                              color: p.muted,
+                            ),
+                            const SizedBox(width: 5),
+                            Expanded(
+                              child: Text(
+                                fileName,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  color: p.muted,
+                                ),
                               ),
                             ),
-                            Text(
-                              b.fileName,
-                              style: TextStyle(fontSize: 10, color: p.muted),
+                          ],
+                        );
+                        return DataRow(
+                          cells: [
+                            DataCell(
+                              tableValue(
+                                b.name,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 12.5,
+                                  color: p.text,
+                                ),
+                              ),
+                            ),
+                            DataCell(
+                              tableValue(
+                                b.farmer.isEmpty ? 'Unassigned' : b.farmer,
+                                style: TextStyle(fontSize: 11.5, color: p.text),
+                              ),
+                            ),
+                            DataCell(
+                              tableValue(
+                                b.id.isEmpty ? '—' : b.id,
+                                maxLines: 1,
+                                style: TextStyle(fontSize: 11, color: p.muted),
+                              ),
+                            ),
+                            DataCell(
+                              widget.adminTableLayout && b.fileName.isNotEmpty
+                                  ? Tooltip(
+                                      message: b.fileName,
+                                      child: fileCell,
+                                    )
+                                  : fileCell,
+                            ),
+                            DataCell(
+                              Text(
+                                fmtDate(b.createdAt),
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                            ),
+                            DataCell(
+                              tableValue(
+                                b.stageLabel,
+                                style: const TextStyle(fontSize: 11.5),
+                              ),
+                            ),
+                            DataCell(
+                              widget.adminTableLayout
+                                  ? Tooltip(
+                                      message: b.status,
+                                      child: Center(
+                                        child: StatusBadge(b.status),
+                                      ),
+                                    )
+                                  : Center(child: StatusBadge(b.status)),
+                            ),
+                            DataCell(
+                              Center(
+                                child: TextButton(
+                                  style: TextButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                    ),
+                                    minimumSize: const Size(0, 32),
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  onPressed: () => widget.onView(b),
+                                  child: Text(
+                                    'View Record',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: p.dark
+                                          ? AppColors.gold
+                                          : AppColors.violetDark,
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
                           ],
-                        ),
-                      ),
-                      DataCell(
-                        Text(
-                          fmtDate(b.createdAt),
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                      ),
-                      DataCell(
-                        Text(
-                          b.stageLabel,
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                      ),
-                      DataCell(StatusBadge(b.status)),
-                      DataCell(
-                        TextButton(
-                          onPressed: () => widget.onView(b),
-                          child: const Text('View'),
-                        ),
-                      ),
-                    ],
-                  );
-                }).toList(),
-              ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                );
+                if (!widget.adminTableLayout) return tableScroll;
+                return Scrollbar(
+                  controller: _tableScrollController,
+                  thumbVisibility: true,
+                  child: tableScroll,
+                );
+              },
             ),
+            if (list.length > _pageSize)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: LayoutBuilder(
+                  builder: (context, pagerBox) {
+                    final summary = Text(
+                      'Showing ${start + 1}–${start + pageRows.length} of ${list.length} records',
+                      style: TextStyle(fontSize: 11.5, color: p.muted),
+                    );
+                    final controls = Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: 'Previous Page',
+                          icon: const Icon(Icons.chevron_left, size: 20),
+                          onPressed: effectivePage > 0
+                              ? () => setState(() => _page = effectivePage - 1)
+                              : null,
+                        ),
+                        Text(
+                          '${effectivePage + 1} / $pageCount',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: p.text,
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Next Page',
+                          icon: const Icon(Icons.chevron_right, size: 20),
+                          onPressed: effectivePage < pageCount - 1
+                              ? () => setState(() => _page = effectivePage + 1)
+                              : null,
+                        ),
+                      ],
+                    );
+
+                    if (pagerBox.maxWidth < 420) {
+                      return Wrap(
+                        alignment: WrapAlignment.end,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 4,
+                        runSpacing: 2,
+                        children: [summary, controls],
+                      );
+                    }
+
+                    return Row(children: [summary, const Spacer(), controls]);
+                  },
+                ),
+              ),
+          ],
         ],
       ),
     );
