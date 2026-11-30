@@ -630,5 +630,185 @@ class GroqAiServiceConfigTests(unittest.TestCase):
         )
 
 
+class GroqAiServiceAdditionalCoverageTests(unittest.IsolatedAsyncioTestCase):
+    async def test_empty_batch_name_is_handled_without_crash(self):
+        client = FakeClient(content=json.dumps(SECTIONS))
+        factory = FakeFactory(client)
+
+        with patch.dict(ai_service.os.environ, {"GROQ_API_KEY": KEY}, clear=True):
+            result = await ai_service.generate_quality_analysis(
+                confidence=0.82,
+                batch_name="",
+                client_factory=factory,
+                **BASE_ARGS,
+            )
+
+        self.assertEqual(result["ai_engine"], ai_service.MODEL)
+        self.assertEqual(set(result.keys()), {"quality_notes", "recommendation", "ai_engine"})
+        prompt = client.completions.kwargs["messages"][1]["content"]
+        self.assertNotIn("Batch name:", prompt)
+
+    async def test_non_string_batch_name_is_handled_defensively(self):
+        client = FakeClient(content=json.dumps(SECTIONS))
+        with patch.dict(ai_service.os.environ, {"GROQ_API_KEY": KEY}, clear=True):
+            result = await ai_service.generate_quality_analysis(
+                stage="well_fermented",
+                confidence=0.82,
+                reference_quality_notes=REFERENCE_NOTES,
+                reference_recommendation=REFERENCE_RECOMMENDATION,
+                low_confidence_threshold=THRESHOLD,
+                low_confidence_note=LOW_NOTE,
+                batch_name=None,
+                client_factory=FakeFactory(client),
+            )
+
+        self.assertEqual(result["ai_engine"], ai_service.MODEL)
+        prompt = client.completions.kwargs["messages"][1]["content"]
+        self.assertNotIn("Batch name:", prompt)
+
+    async def test_confidence_outside_bounds_is_clamped_safely(self):
+        high_client = FakeClient(content=json.dumps(SECTIONS))
+        with patch.dict(ai_service.os.environ, {"GROQ_API_KEY": KEY}, clear=True):
+            high = await ai_service.generate_quality_analysis(
+                stage="well_fermented",
+                confidence=1.5,
+                reference_quality_notes=REFERENCE_NOTES,
+                reference_recommendation=REFERENCE_RECOMMENDATION,
+                low_confidence_threshold=THRESHOLD,
+                low_confidence_note=LOW_NOTE,
+                client_factory=FakeFactory(high_client),
+            )
+
+        self.assertEqual(high["ai_engine"], ai_service.MODEL)
+        self.assertNotIn(LOW_CONFIDENCE_HEADING, high["recommendation"])
+
+        low_client = FakeClient(content=json.dumps(SECTIONS))
+        with patch.dict(ai_service.os.environ, {"GROQ_API_KEY": KEY}, clear=True):
+            low = await ai_service.generate_quality_analysis(
+                stage="well_fermented",
+                confidence=-0.5,
+                reference_quality_notes=REFERENCE_NOTES,
+                reference_recommendation=REFERENCE_RECOMMENDATION,
+                low_confidence_threshold=THRESHOLD,
+                low_confidence_note=LOW_NOTE,
+                client_factory=FakeFactory(low_client),
+            )
+
+        self.assertEqual(low["ai_engine"], ai_service.MODEL)
+        self.assertTrue(low["recommendation"].startswith(f"{LOW_CONFIDENCE_HEADING}\n"))
+
+    async def test_non_finite_confidence_values_are_handled_safely(self):
+        for value in (float("inf"), float("-inf")):
+            client = FakeClient(content=json.dumps(SECTIONS))
+            with patch.dict(ai_service.os.environ, {"GROQ_API_KEY": KEY}, clear=True):
+                result = await ai_service.generate_quality_analysis(
+                    stage="well_fermented",
+                    confidence=value,
+                    reference_quality_notes=REFERENCE_NOTES,
+                    reference_recommendation=REFERENCE_RECOMMENDATION,
+                    low_confidence_threshold=THRESHOLD,
+                    low_confidence_note=LOW_NOTE,
+                    client_factory=FakeFactory(client),
+                )
+            self.assertEqual(set(result.keys()), {"quality_notes", "recommendation", "ai_engine"})
+            self.assertTrue(result["recommendation"].startswith(f"{LOW_CONFIDENCE_HEADING}\n"))
+
+    async def test_invalid_threshold_values_are_handled_defensively(self):
+        for threshold in (float("nan"), float("inf"), "bad-threshold", -1.0):
+            client = FakeClient(content=json.dumps(SECTIONS))
+            with patch.dict(ai_service.os.environ, {"GROQ_API_KEY": KEY}, clear=True):
+                result = await ai_service.generate_quality_analysis(
+                    stage="well_fermented",
+                    confidence=0.82,
+                    reference_quality_notes=REFERENCE_NOTES,
+                    reference_recommendation=REFERENCE_RECOMMENDATION,
+                    low_confidence_threshold=threshold,
+                    low_confidence_note=LOW_NOTE,
+                    client_factory=FakeFactory(client),
+                )
+            self.assertEqual(result["ai_engine"], ai_service.MODEL)
+            self.assertEqual(set(result.keys()), {"quality_notes", "recommendation", "ai_engine"})
+            self.assertNotIn(LOW_CONFIDENCE_HEADING, result["recommendation"])
+
+    async def test_client_factory_initialization_failure_uses_fallback(self):
+        def broken_factory(_api_key):
+            raise RuntimeError(f"init failed with {KEY}")
+
+        with (
+            patch.dict(ai_service.os.environ, {"GROQ_API_KEY": KEY}, clear=True),
+            patch.object(ai_service.logger, "warning") as warning,
+        ):
+            result = await ai_service.generate_quality_analysis(
+                confidence=0.82,
+                client_factory=broken_factory,
+                **BASE_ARGS,
+            )
+
+        self.assertEqual(result, fallback_result())
+        self.assertNotIn(KEY, str(warning.call_args))
+        self.assertEqual(set(result.keys()), {"quality_notes", "recommendation", "ai_engine"})
+
+    async def test_fallback_uses_safe_defaults_for_empty_reference_text(self):
+        with patch.dict(ai_service.os.environ, {}, clear=True):
+            result = await ai_service.generate_quality_analysis(
+                stage="well_fermented",
+                confidence=0.82,
+                reference_quality_notes="   ",
+                reference_recommendation="",
+                low_confidence_threshold=THRESHOLD,
+                low_confidence_note=LOW_NOTE,
+                client_factory=FakeFactory(FakeClient(content=json.dumps(SECTIONS))),
+            )
+
+        self.assertEqual(result["ai_engine"], ai_service.FALLBACK_ENGINE)
+        self.assertEqual(result["quality_notes"], ai_service.DEFAULT_FALLBACK_NOTES)
+        self.assertEqual(result["recommendation"], ai_service.DEFAULT_FALLBACK_RECOMMENDATION)
+        self.assertEqual(set(result.keys()), {"quality_notes", "recommendation", "ai_engine"})
+
+    async def test_low_confidence_fallback_preserves_default_text_when_note_empty(self):
+        with patch.dict(ai_service.os.environ, {}, clear=True):
+            result = await ai_service.generate_quality_analysis(
+                stage="well_fermented",
+                confidence=0.30,
+                reference_quality_notes="",
+                reference_recommendation=None,
+                low_confidence_threshold=THRESHOLD,
+                low_confidence_note="   ",
+                client_factory=FakeFactory(FakeClient(content=json.dumps(SECTIONS))),
+            )
+
+        self.assertEqual(result["ai_engine"], ai_service.FALLBACK_ENGINE)
+        self.assertEqual(result["quality_notes"], ai_service.DEFAULT_FALLBACK_NOTES)
+        self.assertEqual(result["recommendation"], ai_service.DEFAULT_FALLBACK_RECOMMENDATION)
+
+    async def test_oversized_response_section_uses_fallback(self):
+        payload = dict(SECTIONS)
+        payload["recommendations"] = "x" * (ai_service.MAX_SECTION_CHARS + 1)
+        client = FakeClient(content=json.dumps(payload))
+        with patch.dict(ai_service.os.environ, {"GROQ_API_KEY": KEY}, clear=True):
+            result = await ai_service.generate_quality_analysis(
+                confidence=0.82,
+                client_factory=FakeFactory(client),
+                **BASE_ARGS,
+            )
+
+        self.assertEqual(result, fallback_result())
+        self.assertEqual(set(result.keys()), {"quality_notes", "recommendation", "ai_engine"})
+
+    async def test_successful_response_does_not_modify_cnn_contract_fields(self):
+        client = FakeClient(content=json.dumps(SECTIONS))
+        with patch.dict(ai_service.os.environ, {"GROQ_API_KEY": KEY}, clear=True):
+            result = await ai_service.generate_quality_analysis(
+                confidence=0.91,
+                client_factory=FakeFactory(client),
+                **BASE_ARGS,
+            )
+
+        self.assertEqual(set(result.keys()), {"quality_notes", "recommendation", "ai_engine"})
+        self.assertNotIn("predicted_class", result)
+        self.assertNotIn("confidence", result)
+        self.assertNotIn("stage", result)
+
+
 if __name__ == "__main__":
     unittest.main()
