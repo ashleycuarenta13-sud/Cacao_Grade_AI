@@ -14,16 +14,24 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import re
 from typing import Any, Callable
 
 MODEL = "openai/gpt-oss-20b"
 REQUEST_TIMEOUT_SECONDS = 20.0
-MAX_RETRIES = 1
+# Bounded SDK retries for transient transport/rate-limit/server failures.
+# Groq SDK retries are applied only to retryable errors; this remains bounded.
+MAX_RETRIES = 2
 MAX_COMPLETION_TOKENS = 900
 MAX_SECTION_CHARS = 1200
 FALLBACK_ENGINE = "rule_based_fallback"
+
+# Safe response-contract defaults used only when callers provide unusable
+# fallback text. These do not affect CNN classification.
+DEFAULT_FALLBACK_NOTES = "Quality observations are unavailable."
+DEFAULT_FALLBACK_RECOMMENDATION = "Please review the cacao fermentation result."
 
 # Backend-owned guidance. It is deliberately not part of SECTIONS: the model
 # still returns exactly four sections, while this block is inserted outside
@@ -133,10 +141,73 @@ CLASS_PROMPT_GUIDANCE = {
 logger = logging.getLogger(__name__)
 
 
+_TRANSIENT_GROQ_ERROR_NAMES = {
+    "APIConnectionError",
+    "APITimeoutError",
+    "RateLimitError",
+    "InternalServerError",
+    "ConflictError",
+}
+
+_PERMANENT_GROQ_ERROR_NAMES = {
+    "AuthenticationError",
+    "BadRequestError",
+    "NotFoundError",
+    "PermissionDeniedError",
+    "UnprocessableEntityError",
+}
+
+
 def get_api_key() -> str:
     """Return the configured Groq key without ever logging its value."""
 
-    return (os.getenv("GROQ_API_KEY") or "").strip()
+    value = os.getenv("GROQ_API_KEY")
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _safe_confidence(value: Any) -> float:
+    """Return a finite confidence in [0, 1], or 0.0 for invalid input."""
+
+    try:
+        confidence = float(value)
+    except (TypeError, ValueError):
+        return 0.0
+    if not math.isfinite(confidence):
+        return 0.0
+    if confidence < 0.0:
+        return 0.0
+    if confidence > 1.0:
+        return 1.0
+    return confidence
+
+
+def _safe_text(value: Any, default: str) -> str:
+    """Return non-empty trimmed text, otherwise a safe default."""
+
+    if isinstance(value, str):
+        cleaned = value.strip()
+        if cleaned:
+            return cleaned
+    return default
+
+
+def _error_category(exc: Exception) -> str:
+    """Classify errors for safe logging without exposing sensitive details."""
+
+    name = type(exc).__name__
+    if name in _TRANSIENT_GROQ_ERROR_NAMES:
+        return "transient"
+    if name in _PERMANENT_GROQ_ERROR_NAMES:
+        return "permanent"
+    if isinstance(exc, (TimeoutError, ConnectionError)):
+        return "transient"
+    if isinstance(exc, (json.JSONDecodeError, ValueError, TypeError, KeyError)):
+        return "invalid_response"
+    return "unexpected"
+
+
+def _is_transient_error(exc: Exception) -> bool:
+    return _error_category(exc) == "transient"
 
 
 def _default_client_factory(api_key: str) -> Any:
@@ -156,8 +227,8 @@ def _fallback(
     recommendation: str,
 ) -> dict[str, str]:
     return {
-        "quality_notes": quality_notes,
-        "recommendation": recommendation,
+        "quality_notes": _safe_text(quality_notes, DEFAULT_FALLBACK_NOTES),
+        "recommendation": _safe_text(recommendation, DEFAULT_FALLBACK_RECOMMENDATION),
         "ai_engine": FALLBACK_ENGINE,
     }
 
@@ -304,26 +375,36 @@ text or fields:
 
 
 def _response_text(response: Any) -> str:
-    """Extract the assistant text without trusting the response shape."""
+    """Extract assistant text from a Groq response without trusting its shape."""
 
     try:
-        content = response.choices[0].message.content
+        choices = getattr(response, "choices", None)
+        if not isinstance(choices, list) or not choices:
+            raise ValueError("Malformed Groq response: missing choices.")
+        first = choices[0]
+        message = getattr(first, "message", None)
+        content = message.get("content") if isinstance(message, dict) else getattr(message, "content", None)
     except (AttributeError, IndexError, KeyError, TypeError) as exc:
         raise ValueError("Malformed Groq response.") from exc
 
     if isinstance(content, list):
-        parts = []
+        parts: list[str] = []
         for item in content:
             if isinstance(item, dict):
-                parts.append(str(item.get("text") or ""))
+                text_part = item.get("text")
             else:
-                parts.append(str(getattr(item, "text", "") or ""))
+                text_part = getattr(item, "text", None)
+            if isinstance(text_part, str) and text_part:
+                parts.append(text_part)
         content = "".join(parts)
 
-    if not isinstance(content, str) or not content.strip():
-        raise ValueError("Groq returned an empty response.")
+    if not isinstance(content, str):
+        raise ValueError("Groq returned an invalid response content type.")
 
     text = content.strip()
+    if not text:
+        raise ValueError("Groq returned an empty response.")
+
     if text.startswith("```"):
         text = re.sub(
             r"^```(?:json)?\s*|\s*```$",
@@ -331,22 +412,32 @@ def _response_text(response: Any) -> str:
             text,
             flags=re.IGNORECASE,
         ).strip()
+    if not text:
+        raise ValueError("Groq returned an empty response.")
     return text
 
 
 def _sections_from_response(text: str) -> dict[str, str]:
-    payload = json.loads(text)
+    try:
+        payload = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise ValueError("Groq response was not valid JSON.") from exc
+
     if not isinstance(payload, dict):
         raise ValueError("Groq response was not an object.")
 
     sections: dict[str, str] = {}
     for key, _label in SECTIONS:
+        if key not in payload:
+            raise ValueError(f"Groq response was missing required field: {key}.")
         value = payload.get(key)
-        if not isinstance(value, str) or not value.strip():
-            raise ValueError("Groq response was missing a required section.")
+        if not isinstance(value, str):
+            raise ValueError(f"Groq response field has invalid type: {key}.")
         cleaned = re.sub(r"\s+", " ", value).strip()
+        if not cleaned:
+            raise ValueError(f"Groq response field is empty: {key}.")
         if len(cleaned) > MAX_SECTION_CHARS:
-            raise ValueError("Groq response section was too long.")
+            raise ValueError(f"Groq response field is too long: {key}.")
         sections[key] = cleaned
 
     # Extra keys, including any attempted reclassification, are deliberately
@@ -397,16 +488,16 @@ async def generate_quality_analysis(
     and confidence are never read from or written by this function.
     """
 
-    try:
-        confidence_value = float(confidence)
-    except (TypeError, ValueError):
-        confidence_value = 0.0
+    safe_stage = stage if isinstance(stage, str) and stage.strip() else str(stage or "").strip()
+    safe_stage = safe_stage or "unknown"
+    confidence_value = _safe_confidence(confidence)
+    threshold_value = _safe_confidence(low_confidence_threshold)
+    low_confidence = confidence_value < threshold_value
 
-    low_confidence = confidence_value < low_confidence_threshold
-
-    fallback_notes = reference_quality_notes or "Quality observations are unavailable."
-    fallback_recommendation = (
-        reference_recommendation or "Please review the cacao fermentation result."
+    fallback_notes = _safe_text(reference_quality_notes, DEFAULT_FALLBACK_NOTES)
+    fallback_recommendation = _safe_text(
+        reference_recommendation,
+        DEFAULT_FALLBACK_RECOMMENDATION,
     )
     if low_confidence:
         fallback_recommendation = _with_low_confidence_guidance(
@@ -424,11 +515,11 @@ async def generate_quality_analysis(
         factory = client_factory or _default_client_factory
         client = factory(api_key)
         prompt = build_prompt(
-            stage=stage,
+            stage=safe_stage,
             confidence=confidence_value,
             reference_notes=fallback_notes,
             reference_recommendation=reference_recommendation,
-            batch_name=batch_name,
+            batch_name=batch_name if isinstance(batch_name, str) else "",
             low_confidence=low_confidence,
         )
 
@@ -469,9 +560,14 @@ async def generate_quality_analysis(
             "ai_engine": MODEL,
         }
     except Exception as exc:
-        # Log only the exception type: API error text can contain request
-        # details and must never expose the key or raw provider response.
-        logger.warning("Groq analysis failed (%s); using rule-based notes.", type(exc).__name__)
+        # Log only exception type/category: provider messages may include
+        # request details and must never expose secrets or raw response content.
+        category = _error_category(exc)
+        logger.warning(
+            "Groq analysis failed (%s, %s); using rule-based notes.",
+            type(exc).__name__,
+            category,
+        )
         return _fallback(fallback_notes, fallback_recommendation)
     finally:
         close = getattr(client, "close", None)

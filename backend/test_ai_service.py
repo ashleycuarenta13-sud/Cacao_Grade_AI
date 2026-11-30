@@ -265,6 +265,370 @@ class GroqAiServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(KEY, repr(result))
         self.assertNotIn(KEY, str(warning.call_args))
 
+    async def test_empty_response_content_uses_fallback(self):
+        client = FakeClient(content="   ")
+        factory = FakeFactory(client)
+
+        with patch.dict(ai_service.os.environ, {"GROQ_API_KEY": KEY}, clear=True):
+            result = await ai_service.generate_quality_analysis(
+                confidence=0.82,
+                client_factory=factory,
+                **BASE_ARGS,
+            )
+
+        self.assertEqual(result, fallback_result())
+
+    async def test_empty_choices_response_uses_fallback(self):
+        class EmptyChoicesClient:
+            def __init__(self):
+                self.chat = SimpleNamespace(completions=self)
+                self.closed = False
+
+            async def create(self, **kwargs):
+                return SimpleNamespace(choices=[])
+
+            async def close(self):
+                self.closed = True
+
+        client = EmptyChoicesClient()
+        with patch.dict(ai_service.os.environ, {"GROQ_API_KEY": KEY}, clear=True):
+            result = await ai_service.generate_quality_analysis(
+                confidence=0.82,
+                client_factory=lambda _key: client,
+                **BASE_ARGS,
+            )
+
+        self.assertEqual(result, fallback_result())
+        self.assertTrue(client.closed)
+
+    async def test_invalid_response_format_non_object_json_uses_fallback(self):
+        client = FakeClient(content=json.dumps(["not", "an", "object"]))
+        with patch.dict(ai_service.os.environ, {"GROQ_API_KEY": KEY}, clear=True):
+            result = await ai_service.generate_quality_analysis(
+                confidence=0.82,
+                client_factory=FakeFactory(client),
+                **BASE_ARGS,
+            )
+        self.assertEqual(result, fallback_result())
+
+    async def test_missing_required_field_uses_fallback(self):
+        payload = dict(SECTIONS)
+        del payload["recommendations"]
+        client = FakeClient(content=json.dumps(payload))
+        with patch.dict(ai_service.os.environ, {"GROQ_API_KEY": KEY}, clear=True):
+            result = await ai_service.generate_quality_analysis(
+                confidence=0.82,
+                client_factory=FakeFactory(client),
+                **BASE_ARGS,
+            )
+        self.assertEqual(result, fallback_result())
+
+    async def test_invalid_data_type_field_uses_fallback(self):
+        payload = dict(SECTIONS)
+        payload["quality_analysis"] = ["not", "a", "string"]
+        client = FakeClient(content=json.dumps(payload))
+        with patch.dict(ai_service.os.environ, {"GROQ_API_KEY": KEY}, clear=True):
+            result = await ai_service.generate_quality_analysis(
+                confidence=0.82,
+                client_factory=FakeFactory(client),
+                **BASE_ARGS,
+            )
+        self.assertEqual(result, fallback_result())
+
+    async def test_blank_string_field_uses_fallback(self):
+        payload = dict(SECTIONS)
+        payload["interpretation"] = "   \n\t  "
+        client = FakeClient(content=json.dumps(payload))
+        with patch.dict(ai_service.os.environ, {"GROQ_API_KEY": KEY}, clear=True):
+            result = await ai_service.generate_quality_analysis(
+                confidence=0.82,
+                client_factory=FakeFactory(client),
+                **BASE_ARGS,
+            )
+        self.assertEqual(result, fallback_result())
+
+    async def test_connection_failure_uses_fallback(self):
+        class APIConnectionError(ConnectionError):
+            pass
+
+        client = FakeClient(error=APIConnectionError("network down"))
+        with (
+            patch.dict(ai_service.os.environ, {"GROQ_API_KEY": KEY}, clear=True),
+            patch.object(ai_service.logger, "warning") as warning,
+        ):
+            result = await ai_service.generate_quality_analysis(
+                confidence=0.82,
+                client_factory=FakeFactory(client),
+                **BASE_ARGS,
+            )
+
+        self.assertEqual(result, fallback_result())
+        self.assertIn("transient", str(warning.call_args))
+        self.assertNotIn("network down", str(warning.call_args))
+
+    async def test_timeout_failure_uses_fallback(self):
+        client = FakeClient(error=TimeoutError("timed out"))
+        with (
+            patch.dict(ai_service.os.environ, {"GROQ_API_KEY": KEY}, clear=True),
+            patch.object(ai_service.logger, "warning") as warning,
+        ):
+            result = await ai_service.generate_quality_analysis(
+                confidence=0.82,
+                client_factory=FakeFactory(client),
+                **BASE_ARGS,
+            )
+
+        self.assertEqual(result, fallback_result())
+        self.assertIn("transient", str(warning.call_args))
+
+    async def test_rate_limit_failure_uses_fallback(self):
+        class RateLimitError(Exception):
+            pass
+
+        secret = f"rate limited {KEY}"
+        client = FakeClient(error=RateLimitError(secret))
+        with (
+            patch.dict(ai_service.os.environ, {"GROQ_API_KEY": KEY}, clear=True),
+            patch.object(ai_service.logger, "warning") as warning,
+        ):
+            result = await ai_service.generate_quality_analysis(
+                confidence=0.82,
+                client_factory=FakeFactory(client),
+                **BASE_ARGS,
+            )
+
+        self.assertEqual(result, fallback_result())
+        self.assertIn("transient", str(warning.call_args))
+        self.assertNotIn(KEY, str(warning.call_args))
+        self.assertNotIn("rate limited", str(warning.call_args))
+
+    async def test_invalid_api_credentials_uses_fallback(self):
+        class AuthenticationError(Exception):
+            pass
+
+        client = FakeClient(error=AuthenticationError(f"invalid key {KEY}"))
+        with (
+            patch.dict(ai_service.os.environ, {"GROQ_API_KEY": KEY}, clear=True),
+            patch.object(ai_service.logger, "warning") as warning,
+        ):
+            result = await ai_service.generate_quality_analysis(
+                confidence=0.82,
+                client_factory=FakeFactory(client),
+                **BASE_ARGS,
+            )
+
+        self.assertEqual(result, fallback_result())
+        self.assertIn("permanent", str(warning.call_args))
+        self.assertNotIn(KEY, str(warning.call_args))
+
+    async def test_unexpected_exception_uses_fallback(self):
+        client = FakeClient(error=RuntimeError("unexpected boom"))
+        with (
+            patch.dict(ai_service.os.environ, {"GROQ_API_KEY": KEY}, clear=True),
+            patch.object(ai_service.logger, "warning") as warning,
+        ):
+            result = await ai_service.generate_quality_analysis(
+                confidence=0.82,
+                client_factory=FakeFactory(client),
+                **BASE_ARGS,
+            )
+
+        self.assertEqual(result, fallback_result())
+        self.assertIn("unexpected", str(warning.call_args))
+        self.assertNotIn("boom", str(warning.call_args))
+
+    async def test_malformed_response_content_type_uses_fallback(self):
+        client = FakeClient(content=None)
+        # FakeClient returns content as-is; None becomes message.content=None
+        with patch.dict(ai_service.os.environ, {"GROQ_API_KEY": KEY}, clear=True):
+            result = await ai_service.generate_quality_analysis(
+                confidence=0.82,
+                client_factory=FakeFactory(client),
+                **BASE_ARGS,
+            )
+        self.assertEqual(result, fallback_result())
+
+    async def test_response_contract_compatibility_on_success(self):
+        client = FakeClient(content=json.dumps(SECTIONS))
+        with patch.dict(ai_service.os.environ, {"GROQ_API_KEY": KEY}, clear=True):
+            result = await ai_service.generate_quality_analysis(
+                confidence=0.82,
+                client_factory=FakeFactory(client),
+                **BASE_ARGS,
+            )
+
+        self.assertEqual(
+            set(result.keys()),
+            {"quality_notes", "recommendation", "ai_engine"},
+        )
+        self.assertIsInstance(result["quality_notes"], str)
+        self.assertIsInstance(result["recommendation"], str)
+        self.assertIsInstance(result["ai_engine"], str)
+        self.assertTrue(result["quality_notes"])
+        self.assertTrue(result["recommendation"])
+
+    async def test_response_contract_compatibility_on_fallback(self):
+        client = FakeClient(error=RuntimeError("fail"))
+        with patch.dict(ai_service.os.environ, {"GROQ_API_KEY": KEY}, clear=True):
+            result = await ai_service.generate_quality_analysis(
+                confidence=0.42,
+                client_factory=FakeFactory(client),
+                **BASE_ARGS,
+            )
+
+        self.assertEqual(
+            set(result.keys()),
+            {"quality_notes", "recommendation", "ai_engine"},
+        )
+        self.assertEqual(result["ai_engine"], ai_service.FALLBACK_ENGINE)
+        self.assertTrue(result["quality_notes"])
+        self.assertTrue(result["recommendation"])
+
+    async def test_retry_exhaustion_like_transient_failure_uses_fallback(self):
+        # The service relies on Groq SDK bounded retries; when retries are exhausted,
+        # the SDK surfaces the transient error and the service must safely fall back.
+        class APITimeoutError(TimeoutError):
+            pass
+
+        attempts = {"count": 0}
+
+        class RetryClient:
+            def __init__(self):
+                self.chat = SimpleNamespace(completions=self)
+                self.closed = False
+
+            async def create(self, **kwargs):
+                attempts["count"] += 1
+                raise APITimeoutError("request timed out")
+
+            async def close(self):
+                self.closed = True
+
+        client = RetryClient()
+        with (
+            patch.dict(ai_service.os.environ, {"GROQ_API_KEY": KEY}, clear=True),
+            patch.object(ai_service.logger, "warning") as warning,
+        ):
+            result = await ai_service.generate_quality_analysis(
+                confidence=0.82,
+                client_factory=lambda _key: client,
+                **BASE_ARGS,
+            )
+
+        self.assertEqual(result, fallback_result())
+        self.assertEqual(attempts["count"], 1)
+        self.assertIn("transient", str(warning.call_args))
+        self.assertTrue(client.closed)
+
+    async def test_invalid_confidence_nan_does_not_crash(self):
+        client = FakeClient(content=json.dumps(SECTIONS))
+        with patch.dict(ai_service.os.environ, {"GROQ_API_KEY": KEY}, clear=True):
+            result = await ai_service.generate_quality_analysis(
+                stage="well_fermented",
+                confidence=float("nan"),
+                reference_quality_notes=REFERENCE_NOTES,
+                reference_recommendation=REFERENCE_RECOMMENDATION,
+                low_confidence_threshold=THRESHOLD,
+                low_confidence_note=LOW_NOTE,
+                client_factory=FakeFactory(client),
+            )
+
+        self.assertEqual(result["ai_engine"], ai_service.MODEL)
+        self.assertEqual(set(result.keys()), {"quality_notes", "recommendation", "ai_engine"})
+
+    async def test_invalid_confidence_type_uses_safe_fallback_behavior(self):
+        with patch.dict(ai_service.os.environ, {}, clear=True):
+            result = await ai_service.generate_quality_analysis(
+                stage="well_fermented",
+                confidence="not-a-number",
+                reference_quality_notes=REFERENCE_NOTES,
+                reference_recommendation=REFERENCE_RECOMMENDATION,
+                low_confidence_threshold=THRESHOLD,
+                low_confidence_note=LOW_NOTE,
+                client_factory=FakeFactory(FakeClient(content=json.dumps(SECTIONS))),
+            )
+        self.assertEqual(result, fallback_result(low_confidence=True))
+
+
+class GroqAiServiceValidationTests(unittest.TestCase):
+    def test_safe_confidence_handles_invalid_values(self):
+        self.assertEqual(ai_service._safe_confidence("bad"), 0.0)
+        self.assertEqual(ai_service._safe_confidence(None), 0.0)
+        self.assertEqual(ai_service._safe_confidence(float("nan")), 0.0)
+        self.assertEqual(ai_service._safe_confidence(float("inf")), 0.0)
+        self.assertEqual(ai_service._safe_confidence(-1.0), 0.0)
+        self.assertEqual(ai_service._safe_confidence(2.0), 1.0)
+        self.assertEqual(ai_service._safe_confidence(0.42), 0.42)
+
+    def test_error_category_classifies_transient_and_permanent(self):
+        class RateLimitError(Exception):
+            pass
+
+        class AuthenticationError(Exception):
+            pass
+
+        self.assertEqual(ai_service._error_category(RateLimitError()), "transient")
+        self.assertEqual(ai_service._error_category(TimeoutError()), "transient")
+        self.assertEqual(ai_service._error_category(ConnectionError()), "transient")
+        self.assertEqual(ai_service._error_category(AuthenticationError()), "permanent")
+        self.assertEqual(ai_service._error_category(ValueError("bad")), "invalid_response")
+        self.assertEqual(ai_service._error_category(RuntimeError("boom")), "unexpected")
+
+    def test_response_text_rejects_empty_and_malformed_shapes(self):
+        with self.assertRaises(ValueError):
+            ai_service._response_text(SimpleNamespace(choices=[]))
+        with self.assertRaises(ValueError):
+            ai_service._response_text(SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=""))]))
+        with self.assertRaises(ValueError):
+            ai_service._response_text(SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="   "))]))
+
+    def test_sections_from_response_rejects_invalid_payloads(self):
+        with self.assertRaises(ValueError):
+            ai_service._sections_from_response("not json")
+        with self.assertRaises(ValueError):
+            ai_service._sections_from_response(json.dumps(["bad"]))
+        with self.assertRaises(ValueError):
+            ai_service._sections_from_response(json.dumps({**SECTIONS, "quality_analysis": " "}))
+        with self.assertRaises(ValueError):
+            ai_service._sections_from_response(json.dumps({k: v for k, v in SECTIONS.items() if k != "recommendations"}))
+        bad_type = dict(SECTIONS)
+        bad_type["interpretation"] = 123
+        with self.assertRaises(ValueError):
+            ai_service._sections_from_response(json.dumps(bad_type))
+
+
+class GroqAiServiceConfigTests(unittest.TestCase):
+    def test_default_client_factory_uses_bounded_retries_and_timeout(self):
+        captured = {}
+
+        class FakeAsyncGroq:
+            def __init__(self, **kwargs):
+                captured.update(kwargs)
+
+        with patch("groq.AsyncGroq", FakeAsyncGroq):
+            client = ai_service._default_client_factory("test-key")
+
+        self.assertIsInstance(client, FakeAsyncGroq)
+        self.assertEqual(captured["api_key"], "test-key")
+        self.assertEqual(captured["timeout"], ai_service.REQUEST_TIMEOUT_SECONDS)
+        self.assertEqual(captured["max_retries"], ai_service.MAX_RETRIES)
+        self.assertGreaterEqual(ai_service.MAX_RETRIES, 1)
+        self.assertLessEqual(ai_service.MAX_RETRIES, 5)
+        self.assertGreater(ai_service.REQUEST_TIMEOUT_SECONDS, 0)
+
+    def test_public_constants_preserve_contract(self):
+        self.assertEqual(ai_service.MODEL, "openai/gpt-oss-20b")
+        self.assertEqual(ai_service.FALLBACK_ENGINE, "rule_based_fallback")
+        self.assertEqual(
+            [key for key, _ in ai_service.SECTIONS],
+            [
+                "quality_analysis",
+                "interpretation",
+                "recommendations",
+                "improvement_suggestions",
+            ],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
