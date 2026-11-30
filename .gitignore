@@ -42,3 +42,9 @@ certs/*.key
 .idea/
 .DS_Store
 Thumbs.db
+
+cnn_service/CacaoFermentations_dataset.zip
+
+cnn_service/evaluation/**/contact_sheets/
+
+cnn_service/evaluation/contact_sheets/

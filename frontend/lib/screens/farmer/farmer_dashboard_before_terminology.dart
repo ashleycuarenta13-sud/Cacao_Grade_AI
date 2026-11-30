@@ -1769,8 +1769,7 @@ _RecordsFailureKind _recordsFailureKind(Object error) {
 
 Future<void> _endSession(WidgetRef ref, BuildContext context) async {
   if (ref.read(authProvider) == null) return;
-  ref.read(authProvider.notifier).signOut();
-  await CacaoApi.logout();
+  await ref.read(authProvider.notifier).signOut(clearServerSession: true);
   if (context.mounted) {
     Navigator.of(context).popUntil((route) => route.isFirst);
   }

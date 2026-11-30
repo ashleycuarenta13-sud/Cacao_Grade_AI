@@ -493,7 +493,7 @@ void main() {
       await _pumpFarmer(tester, prefs: prefs, width: width);
 
       // Overview uses the authenticated farmer's real name and own records.
-      expect(find.text('Welcome back, Rico Respecia'), findsOneWidget);
+      expect(find.text('Good day, Rico Respecia'), findsOneWidget);
       expect(find.text('Total Batches'), findsWidgets);
 
       Size kpiSize(String label) => tester.getSize(
@@ -1060,14 +1060,14 @@ void main() {
     // Another farmer signs in on the same device. The backend would save this
     // photo under Ashley, so the client must not replay it.
     await prefs.setString('cacao_auth_token', 'token-b');
-    container.read(authProvider.notifier).signIn(_otherFarmer);
+    await container.read(authProvider.notifier).signIn(_otherFarmer);
     expect(await notifier.flush(), 0);
     expect(classifyCalls, isEmpty);
     expect(container.read(pendingUploadsProvider), hasLength(1));
 
     // Rico signing back in makes the same queued photo retryable again.
     await prefs.setString('cacao_auth_token', 'token-a');
-    container.read(authProvider.notifier).signIn(_farmer);
+    await container.read(authProvider.notifier).signIn(_farmer);
     expect(await notifier.flush(), 1);
     expect(classifyCalls, hasLength(1));
     expect(container.read(pendingUploadsProvider), isEmpty);

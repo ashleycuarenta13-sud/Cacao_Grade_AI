@@ -167,9 +167,53 @@ final usersProvider = NotifierProvider<UsersNotifier, List<AppUser>>(
 // ---------- Signed-in session ----------
 const _kAuthUser = 'ACC_auth_user';
 
-/// The account that is currently logged in, restored from [SharedPreferences]
-/// on app start so the session survives a restart.
+enum AuthSessionStatus {
+  initial,
+  validating,
+  authenticated,
+  unauthenticated,
+  backendUnavailable,
+}
+
+class AuthSessionStatusState {
+  final AuthSessionStatus status;
+  final String? message;
+
+  const AuthSessionStatusState(this.status, [this.message]);
+
+  const AuthSessionStatusState.initial() : this(AuthSessionStatus.initial);
+  const AuthSessionStatusState.validating() : this(AuthSessionStatus.validating);
+  const AuthSessionStatusState.authenticated()
+      : this(AuthSessionStatus.authenticated);
+  const AuthSessionStatusState.unauthenticated()
+      : this(AuthSessionStatus.unauthenticated);
+  const AuthSessionStatusState.backendUnavailable([String? message])
+      : this(AuthSessionStatus.backendUnavailable, message);
+
+  bool get isLoading =>
+      status == AuthSessionStatus.initial ||
+      status == AuthSessionStatus.validating;
+}
+
+class AuthSessionStatusNotifier extends Notifier<AuthSessionStatusState> {
+  @override
+  AuthSessionStatusState build() => const AuthSessionStatusState.initial();
+
+  void set(AuthSessionStatusState next) => state = next;
+}
+
+final authSessionStatusProvider =
+    NotifierProvider<AuthSessionStatusNotifier, AuthSessionStatusState>(
+      AuthSessionStatusNotifier.new,
+    );
+
+/// The account that is currently logged in. Persisted to SharedPreferences so
+/// the session survives restart, but persisted sessions must be validated by
+/// [restoreSession] before being trusted for navigation.
 class AuthNotifier extends Notifier<AppUser?> {
+  int _validationGeneration = 0;
+  Future<void>? _restoreFuture;
+
   @override
   AppUser? build() {
     final prefs = ref.read(prefsProvider);
@@ -182,14 +226,100 @@ class AuthNotifier extends Notifier<AppUser?> {
     }
   }
 
-  void signIn(AppUser user) {
-    state = user;
-    ref.read(prefsProvider).setString(_kAuthUser, jsonEncode(user.toJson()));
+  bool get hasPersistedSession {
+    final prefs = ref.read(prefsProvider);
+    return prefs.getString(_kAuthUser) != null;
   }
 
-  void signOut() {
+  Future<void> restoreSession() {
+    final inFlight = _restoreFuture;
+    if (inFlight != null) return inFlight;
+    final future = _restoreSession();
+    _restoreFuture = future;
+    return future.whenComplete(() {
+      if (identical(_restoreFuture, future)) {
+        _restoreFuture = null;
+      }
+    });
+  }
+
+  Future<void> _restoreSession() async {
+    final prefs = ref.read(prefsProvider);
+    final raw = prefs.getString(_kAuthUser);
+    final token = await CacaoApi.readToken();
+    if (raw == null || token == null || token.isEmpty) {
+      await _clearPersistedAuth(clearToken: token != null && token.isNotEmpty);
+      _setStatus(const AuthSessionStatusState.unauthenticated());
+      return;
+    }
+
+    final generation = ++_validationGeneration;
+    _setStatus(const AuthSessionStatusState.validating());
+
+    final result = await CacaoApi.validateSession();
+    if (generation != _validationGeneration) return;
+
+    switch (result.status) {
+      case AuthValidationStatus.authenticated:
+        final user = result.user;
+        if (user == null) {
+          await _clearPersistedAuth(clearToken: true);
+          _setStatus(const AuthSessionStatusState.unauthenticated());
+          return;
+        }
+        state = user;
+        await prefs.setString(_kAuthUser, jsonEncode(user.toJson()));
+        _setStatus(const AuthSessionStatusState.authenticated());
+        return;
+      case AuthValidationStatus.invalid:
+        await _clearPersistedAuth(clearToken: false);
+        _setStatus(const AuthSessionStatusState.unauthenticated());
+        return;
+      case AuthValidationStatus.unavailable:
+        _setStatus(AuthSessionStatusState.backendUnavailable(result.message));
+        return;
+    }
+  }
+
+  Future<void> signIn(AppUser user) async {
+    _validationGeneration++;
+    state = user;
+    await ref.read(prefsProvider).setString(_kAuthUser, jsonEncode(user.toJson()));
+    _setStatus(const AuthSessionStatusState.authenticated());
+  }
+
+  Future<void> signOut({bool clearServerSession = false}) async {
+    _validationGeneration++;
+    final token = await CacaoApi.readToken();
+    await _clearPersistedAuth(clearToken: true);
+    _setStatus(const AuthSessionStatusState.unauthenticated());
+    if (clearServerSession) {
+      if (token != null && token.isNotEmpty) {
+        try {
+          await CacaoApi.client.post('/api/auth/logout');
+        } catch (_) {
+          // Local session already cleared.
+        }
+      }
+    }
+  }
+
+  Future<void> clearInvalidSession() async {
+    _validationGeneration++;
+    await _clearPersistedAuth(clearToken: true);
+    _setStatus(const AuthSessionStatusState.unauthenticated());
+  }
+
+  Future<void> _clearPersistedAuth({required bool clearToken}) async {
     state = null;
-    ref.read(prefsProvider).remove(_kAuthUser);
+    await ref.read(prefsProvider).remove(_kAuthUser);
+    if (clearToken) {
+      await CacaoApi.clearToken();
+    }
+  }
+
+  void _setStatus(AuthSessionStatusState next) {
+    ref.read(authSessionStatusProvider.notifier).set(next);
   }
 }
 

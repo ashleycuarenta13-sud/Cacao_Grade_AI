@@ -1,17 +1,51 @@
 # Never let these into the inference image.
+.git
+.gitignore
 .venv/
 venv/
 __pycache__/
 **/__pycache__/
 *.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.coverage
+htmlcov/
 
-# A trained model is provisioned separately (mounted or copied at deploy
-# time), not committed to the repository.
-model/*.keras
-model/*.h5
-model/*.onnx
-
+# Logs and temp files
 *.log
+*.tmp
+*.temp
 
+# Local/dev environment and editor files
+.env
+.env.*
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Docker build files not needed at runtime
 Dockerfile
 .dockerignore
+
+# Dataset archives, training/validation datasets, backups, and evaluation artifacts
+# not required by the runtime inference service.
+CacaoFermentations_dataset.zip
+*.zip
+validator_dataset/
+validator_dataset_backup/
+**/validator_dataset/
+**/validator_dataset_backup/
+test_images/
+smoke_test.py
+verify_20epochs_candidate.py
+*_test.py
+test_*.py
+
+# Model artifacts: keep only runtime-required ONNX models.
+model/*
+!model/cacao_model.onnx
+!model/cut_test_validator_candidate.onnx

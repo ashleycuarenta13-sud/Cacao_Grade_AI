@@ -1,0 +1,436 @@
+{
+  "fixture_count": 4,
+  "fixtures": [
+    {
+      "file": "frontend\\assets\\images\\unfermented-cacao.png",
+      "extension": ".png",
+      "actual_image_format": "JPEG",
+      "dimensions": "948x1024",
+      "filename_expected_label": "unfermented",
+      "label_source": "smoke_test.py filename mapping only; no independent label source found",
+      "label_verification": "UNVERIFIED",
+      "predicted_class": "over_fermented",
+      "confidence": 0.8025559775228438,
+      "confidence_api_rounded": 0.8026,
+      "raw_logits": [
+        -6.457827568054199,
+        -2.0735974311828613,
+        0.49825796484947205,
+        1.9751055240631104
+      ],
+      "probabilities": [
+        0.0001746220271711893,
+        0.014000578514811646,
+        0.18326882193517324,
+        0.8025559775228438
+      ],
+      "filename_label_matched": false,
+      "validator": {
+        "valid": false,
+        "predicted_class": "invalid_image",
+        "confidence": 0.9999,
+        "engine": "onnx",
+        "model_file": "cut_test_validator_candidate.onnx"
+      },
+      "mean_lightness": 0.4918456971645355,
+      "mean_redness": 0.43553534150123596,
+      "nearest_dataset_images": [
+        {
+          "hamming_distance": 20,
+          "dataset": "CacaoFermentations_dataset",
+          "split": "source",
+          "class": "over_fermented",
+          "path": "cnn_service\\CacaoFermentations_dataset\\over_fermented\\org01__Good_41_det01_jpg.rf.2cd8b850c4b8aeb7faa700400fa97cc9.jpg"
+        },
+        {
+          "hamming_distance": 20,
+          "dataset": "dataset",
+          "split": "train",
+          "class": "over_fermented",
+          "path": "cnn_service\\dataset\\train\\over_fermented\\00084.jpg"
+        },
+        {
+          "hamming_distance": 20,
+          "dataset": "dataset_v2",
+          "split": "test",
+          "class": "over_fermented",
+          "path": "cnn_service\\dataset_v2\\test\\over_fermented\\00113.jpg"
+        },
+        {
+          "hamming_distance": 20,
+          "dataset": "dataset_backup",
+          "split": "train",
+          "class": "over_fermented",
+          "path": "cnn_service\\dataset_backup\\train\\over_fermented\\00084.jpg"
+        },
+        {
+          "hamming_distance": 20,
+          "dataset": "dataset_backup_before_audit",
+          "split": "train",
+          "class": "over_fermented",
+          "path": "cnn_service\\dataset_backup_before_audit\\train\\over_fermented\\00084.jpg"
+        },
+        {
+          "hamming_distance": 21,
+          "dataset": "CacaoFermentations_dataset",
+          "split": "source",
+          "class": "partially_fermented",
+          "path": "cnn_service\\CacaoFermentations_dataset\\partially_fermented\\grano__Pizarroso-F450_jpg.rf.755df0ec5097d3640f87ea2ba963dbdf.jpg"
+        },
+        {
+          "hamming_distance": 21,
+          "dataset": "CacaoFermentations_dataset",
+          "split": "source",
+          "class": "partially_fermented",
+          "path": "cnn_service\\CacaoFermentations_dataset\\partially_fermented\\grano__Violeta-F342_jpg.rf.43f5cfa52070ec5cdc53b7fdde2a81aa.jpg"
+        },
+        {
+          "hamming_distance": 21,
+          "dataset": "CacaoFermentations_dataset",
+          "split": "source",
+          "class": "unfermented",
+          "path": "cnn_service\\CacaoFermentations_dataset\\unfermented\\grano__Fermentado-F451_jpg.rf.07860a1b91ab6f5ccd8209dc5c74fc61.jpg"
+        },
+        {
+          "hamming_distance": 21,
+          "dataset": "dataset",
+          "split": "train",
+          "class": "partially_fermented",
+          "path": "cnn_service\\dataset\\train\\partially_fermented\\00232.jpg"
+        },
+        {
+          "hamming_distance": 21,
+          "dataset": "dataset",
+          "split": "valid",
+          "class": "partially_fermented",
+          "path": "cnn_service\\dataset\\valid\\partially_fermented\\00002.jpg"
+        }
+      ]
+    },
+    {
+      "file": "frontend\\assets\\images\\partially-fermented.png",
+      "extension": ".png",
+      "actual_image_format": "JPEG",
+      "dimensions": "948x1024",
+      "filename_expected_label": "partially_fermented",
+      "label_source": "smoke_test.py filename mapping only; no independent label source found",
+      "label_verification": "UNVERIFIED",
+      "predicted_class": "over_fermented",
+      "confidence": 0.36699984178437217,
+      "confidence_api_rounded": 0.367,
+      "raw_logits": [
+        -8.070991516113281,
+        1.0189857482910156,
+        0.8156440258026123,
+        1.0705745220184326
+      ],
+      "probabilities": [
+        3.931281935006107e-05,
+        0.34854684608618974,
+        0.284413999310088,
+        0.36699984178437217
+      ],
+      "filename_label_matched": false,
+      "validator": {
+        "valid": false,
+        "predicted_class": "invalid_image",
+        "confidence": 0.9999,
+        "engine": "onnx",
+        "model_file": "cut_test_validator_candidate.onnx"
+      },
+      "mean_lightness": 0.40203988552093506,
+      "mean_redness": 0.46919646859169006,
+      "nearest_dataset_images": [
+        {
+          "hamming_distance": 17,
+          "dataset": "CacaoFermentations_dataset",
+          "split": "source",
+          "class": "partially_fermented",
+          "path": "cnn_service\\CacaoFermentations_dataset\\partially_fermented\\grano__Violeta-F320_jpg.rf.030fef987e6b758a834c126d5ce8bfd4.jpg"
+        },
+        {
+          "hamming_distance": 17,
+          "dataset": "dataset",
+          "split": "test",
+          "class": "partially_fermented",
+          "path": "cnn_service\\dataset\\test\\partially_fermented\\00007.jpg"
+        },
+        {
+          "hamming_distance": 17,
+          "dataset": "dataset_v2",
+          "split": "train",
+          "class": "partially_fermented",
+          "path": "cnn_service\\dataset_v2\\train\\partially_fermented\\00011.jpg"
+        },
+        {
+          "hamming_distance": 17,
+          "dataset": "dataset_backup",
+          "split": "test",
+          "class": "partially_fermented",
+          "path": "cnn_service\\dataset_backup\\test\\partially_fermented\\00007.jpg"
+        },
+        {
+          "hamming_distance": 17,
+          "dataset": "dataset_backup_before_audit",
+          "split": "test",
+          "class": "partially_fermented",
+          "path": "cnn_service\\dataset_backup_before_audit\\test\\partially_fermented\\00007.jpg"
+        },
+        {
+          "hamming_distance": 20,
+          "dataset": "CacaoFermentations_dataset",
+          "split": "source",
+          "class": "over_fermented",
+          "path": "cnn_service\\CacaoFermentations_dataset\\over_fermented\\org01__Slaty_38_det01_jpg.rf.311fa0a6f56e403dd4d93c51f006937d.jpg"
+        },
+        {
+          "hamming_distance": 20,
+          "dataset": "CacaoFermentations_dataset",
+          "split": "source",
+          "class": "partially_fermented",
+          "path": "cnn_service\\CacaoFermentations_dataset\\partially_fermented\\grano__Pizarroso-F268_jpg.rf.7b297c43854e9a9cb8e8e41fc454729c.jpg"
+        },
+        {
+          "hamming_distance": 20,
+          "dataset": "dataset",
+          "split": "train",
+          "class": "over_fermented",
+          "path": "cnn_service\\dataset\\train\\over_fermented\\00228.jpg"
+        },
+        {
+          "hamming_distance": 20,
+          "dataset": "dataset_v2",
+          "split": "test",
+          "class": "over_fermented",
+          "path": "cnn_service\\dataset_v2\\test\\over_fermented\\00084.jpg"
+        },
+        {
+          "hamming_distance": 20,
+          "dataset": "dataset_backup",
+          "split": "train",
+          "class": "over_fermented",
+          "path": "cnn_service\\dataset_backup\\train\\over_fermented\\00228.jpg"
+        }
+      ]
+    },
+    {
+      "file": "frontend\\assets\\images\\well-fermented.png",
+      "extension": ".png",
+      "actual_image_format": "JPEG",
+      "dimensions": "1024x559",
+      "filename_expected_label": "well_fermented",
+      "label_source": "smoke_test.py filename mapping only; no independent label source found",
+      "label_verification": "UNVERIFIED",
+      "predicted_class": "over_fermented",
+      "confidence": 0.6937697818488122,
+      "confidence_api_rounded": 0.6938,
+      "raw_logits": [
+        -6.171267509460449,
+        1.3739428520202637,
+        -0.5500664114952087,
+        2.3285024166107178
+      ],
+      "probabilities": [
+        0.00014119268700120793,
+        0.26708864697533674,
+        0.03900037848884978,
+        0.6937697818488122
+      ],
+      "filename_label_matched": false,
+      "validator": {
+        "valid": false,
+        "predicted_class": "invalid_image",
+        "confidence": 0.9977,
+        "engine": "onnx",
+        "model_file": "cut_test_validator_candidate.onnx"
+      },
+      "mean_lightness": 0.30563884973526,
+      "mean_redness": 0.5326354503631592,
+      "nearest_dataset_images": [
+        {
+          "hamming_distance": 17,
+          "dataset": "CacaoFermentations_dataset",
+          "split": "source",
+          "class": "partially_fermented",
+          "path": "cnn_service\\CacaoFermentations_dataset\\partially_fermented\\grano__Pizarroso-F560_jpg.rf.6c4e1c6db92a0b5a20718bc7a639af54.jpg"
+        },
+        {
+          "hamming_distance": 17,
+          "dataset": "CacaoFermentations_dataset",
+          "split": "source",
+          "class": "partially_fermented",
+          "path": "cnn_service\\CacaoFermentations_dataset\\partially_fermented\\grano__Violeta-F410_jpg.rf.9a2321ee2c211ad9fff85239f785518c.jpg"
+        },
+        {
+          "hamming_distance": 17,
+          "dataset": "dataset",
+          "split": "train",
+          "class": "partially_fermented",
+          "path": "cnn_service\\dataset\\train\\partially_fermented\\00071.jpg"
+        },
+        {
+          "hamming_distance": 17,
+          "dataset": "dataset",
+          "split": "train",
+          "class": "partially_fermented",
+          "path": "cnn_service\\dataset\\train\\partially_fermented\\00235.jpg"
+        },
+        {
+          "hamming_distance": 17,
+          "dataset": "dataset_v2",
+          "split": "train",
+          "class": "partially_fermented",
+          "path": "cnn_service\\dataset_v2\\train\\partially_fermented\\00038.jpg"
+        },
+        {
+          "hamming_distance": 17,
+          "dataset": "dataset_v2",
+          "split": "train",
+          "class": "partially_fermented",
+          "path": "cnn_service\\dataset_v2\\train\\partially_fermented\\00095.jpg"
+        },
+        {
+          "hamming_distance": 17,
+          "dataset": "dataset_backup",
+          "split": "train",
+          "class": "partially_fermented",
+          "path": "cnn_service\\dataset_backup\\train\\partially_fermented\\00071.jpg"
+        },
+        {
+          "hamming_distance": 17,
+          "dataset": "dataset_backup",
+          "split": "train",
+          "class": "partially_fermented",
+          "path": "cnn_service\\dataset_backup\\train\\partially_fermented\\00235.jpg"
+        },
+        {
+          "hamming_distance": 17,
+          "dataset": "dataset_backup_before_audit",
+          "split": "train",
+          "class": "partially_fermented",
+          "path": "cnn_service\\dataset_backup_before_audit\\train\\partially_fermented\\00071.jpg"
+        },
+        {
+          "hamming_distance": 17,
+          "dataset": "dataset_backup_before_audit",
+          "split": "train",
+          "class": "partially_fermented",
+          "path": "cnn_service\\dataset_backup_before_audit\\train\\partially_fermented\\00235.jpg"
+        }
+      ]
+    },
+    {
+      "file": "frontend\\assets\\images\\over-fermented.png",
+      "extension": ".png",
+      "actual_image_format": "JPEG",
+      "dimensions": "948x1024",
+      "filename_expected_label": "over_fermented",
+      "label_source": "smoke_test.py filename mapping only; no independent label source found",
+      "label_verification": "UNVERIFIED",
+      "predicted_class": "over_fermented",
+      "confidence": 0.7625383362313937,
+      "confidence_api_rounded": 0.7625,
+      "raw_logits": [
+        -7.7883687019348145,
+        -0.8348151445388794,
+        1.1166303157806396,
+        2.4162368774414062
+      ],
+      "probabilities": [
+        2.8213553522515592e-05,
+        0.029535731340046015,
+        0.20789771887503775,
+        0.7625383362313937
+      ],
+      "filename_label_matched": true,
+      "validator": {
+        "valid": false,
+        "predicted_class": "invalid_image",
+        "confidence": 0.9983,
+        "engine": "onnx",
+        "model_file": "cut_test_validator_candidate.onnx"
+      },
+      "mean_lightness": 0.3095219135284424,
+      "mean_redness": 0.4705600440502167,
+      "nearest_dataset_images": [
+        {
+          "hamming_distance": 17,
+          "dataset": "CacaoFermentations_dataset",
+          "split": "source",
+          "class": "unfermented",
+          "path": "cnn_service\\CacaoFermentations_dataset\\unfermented\\grano__Fermentado-F451_jpg.rf.07860a1b91ab6f5ccd8209dc5c74fc61.jpg"
+        },
+        {
+          "hamming_distance": 17,
+          "dataset": "dataset",
+          "split": "valid",
+          "class": "unfermented",
+          "path": "cnn_service\\dataset\\valid\\unfermented\\00000.jpg"
+        },
+        {
+          "hamming_distance": 17,
+          "dataset": "dataset_v2",
+          "split": "test",
+          "class": "unfermented",
+          "path": "cnn_service\\dataset_v2\\test\\unfermented\\00010.jpg"
+        },
+        {
+          "hamming_distance": 17,
+          "dataset": "dataset_backup",
+          "split": "valid",
+          "class": "unfermented",
+          "path": "cnn_service\\dataset_backup\\valid\\unfermented\\00000.jpg"
+        },
+        {
+          "hamming_distance": 17,
+          "dataset": "dataset_backup_before_audit",
+          "split": "valid",
+          "class": "unfermented",
+          "path": "cnn_service\\dataset_backup_before_audit\\valid\\unfermented\\00000.jpg"
+        },
+        {
+          "hamming_distance": 19,
+          "dataset": "CacaoFermentations_dataset",
+          "split": "source",
+          "class": "over_fermented",
+          "path": "cnn_service\\CacaoFermentations_dataset\\over_fermented\\grano__Fermentado-F145_jpg.rf.15031b68472dd15b9d38e3b78f503d38.jpg"
+        },
+        {
+          "hamming_distance": 19,
+          "dataset": "CacaoFermentations_dataset",
+          "split": "source",
+          "class": "over_fermented",
+          "path": "cnn_service\\CacaoFermentations_dataset\\over_fermented\\org01__Slaty_30_det01_jpg.rf.f23a6f21c1adabb33b4f4daa5b01e4f9.jpg"
+        },
+        {
+          "hamming_distance": 19,
+          "dataset": "CacaoFermentations_dataset",
+          "split": "source",
+          "class": "partially_fermented",
+          "path": "cnn_service\\CacaoFermentations_dataset\\partially_fermented\\grano__Pizarroso-F414_jpg.rf.085d110a461eda631dae02aea66bb799.jpg"
+        },
+        {
+          "hamming_distance": 19,
+          "dataset": "CacaoFermentations_dataset",
+          "split": "source",
+          "class": "partially_fermented",
+          "path": "cnn_service\\CacaoFermentations_dataset\\partially_fermented\\grano__Violeta-F386_jpg.rf.8f1a7bbd0726c6a75ebaba27dd1c7f60.jpg"
+        },
+        {
+          "hamming_distance": 19,
+          "dataset": "CacaoFermentations_dataset",
+          "split": "source",
+          "class": "well_fermented",
+          "path": "cnn_service\\CacaoFermentations_dataset\\well_fermented\\grano__Fermentado-F562_jpg.rf.130802cca5a67657a87c4ec869b09b91.jpg"
+        }
+      ]
+    }
+  ],
+  "matched_by_filename_label": 1,
+  "notes": [
+    "Files use .png extensions but are JPEG-encoded; the service accepts both content types after upload validation elsewhere.",
+    "Filename labels are not ground truth and were not independently verified.",
+    "Visual inspection was not available in this environment; pixel statistics and duplicate proximity were used instead.",
+    "This four-image test is useful only as an inference smoke test, not as a quality evaluation."
+  ]
+}

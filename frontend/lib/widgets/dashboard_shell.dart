@@ -87,9 +87,7 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
   }
 
   Future<void> _signOut() async {
-    ref.read(authProvider.notifier).signOut();
-
-    await CacaoApi.logout();
+    await ref.read(authProvider.notifier).signOut(clearServerSession: true);
 
     if (!mounted) return;
 

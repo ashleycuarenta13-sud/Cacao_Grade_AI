@@ -22,23 +22,48 @@ Part F's project layout:
 
 ## Environment variables
 
-Part F requires settings to live outside the source code, in a gitignored
-`.env`:
+Copy `.env.example` to `.env`. The real `.env` is gitignored; never commit real
+secrets.
 
-| Variable | Purpose | Local default |
+| Variable | Purpose | Notes |
 |---|---|---|
-| `API_BASE_URL` | Public base URL of the API | `http://127.0.0.1:8000` |
-| `DATABASE_URL` | PostgreSQL connection string | `postgresql://postgres:admin123@localhost:5432/cacao_gradeai` |
-| `JWT_SECRET` | JWT signing key (also accepted as `CACAO_JWT_SECRET`) | generated into `backend/.jwt_secret` |
-| `CLOUD_STORAGE_BUCKET` | Photo bucket when storage moves off local disk | unset - writes to `backend/uploads/` |
-| `CNN_SERVICE_URL` | Inference service (also accepted as `CACAO_CNN_URL`) | `http://127.0.0.1:8001/predict` |
+| `API_BASE_URL` | Public base URL of the backend API | Local default `http://127.0.0.1:8000` |
+| `FRONTEND_BASE_URL` | Frontend origin used for password-reset links | Default `http://localhost:3000` |
+| `DATABASE_URL` / `CACAO_DATABASE_URL` | PostgreSQL connection string | Preferred DB config |
+| `CACAO_DB_HOST`/`PORT`/`NAME`/`USER`/`PASSWORD` | Individual PostgreSQL settings | Used when URL is unset |
+| `CACAO_JWT_SECRET` / `JWT_SECRET` | JWT signing secret | Required for stable production auth; local dev may generate `backend/.jwt_secret` |
+| `CACAO_JWT_TTL` | JWT lifetime seconds | Default 43200 |
+| `GOOGLE_CLIENT_ID` | Google Sign-In Web client ID for backend token verification | Required for Google login |
+| `CACAO_RESET_TOKEN_TTL_SECONDS` | Password reset token TTL | Default 3600 |
+| `SMTP_*` | SMTP settings for password reset emails | `SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, SMTP_FROM, SMTP_FROM_NAME, SMTP_USE_TLS` |
+| `CNN_SERVICE_URL` / `CACAO_CNN_URL` | Backend -> CNN inference endpoint | `CACAO_CNN_URL` takes precedence |
+| `CACAO_CNN_CA` | Optional CA/cert for HTTPS CNN verification | Used by backend HTTP client |
+| `CACAO_CORS_ORIGINS` | Comma-separated trusted backend browser origins | If unset, local localhost/127.0.0.1 origins are allowed |
+| `CACAO_CORS_ORIGIN_REGEX` | Optional backend CORS origin regex | Use for trusted dev/proxy patterns |
+| `CACAO_CNN_CORS_ORIGINS` | Comma-separated trusted CNN browser origins | If unset, CNN browser CORS is denied by default |
+| `CACAO_ALLOW_HEURISTIC_FALLBACK` | Explicit non-production CNN fallback | Keep false/unset in production; production requires intended CNN model |
+| `GROQ_API_KEY` | Backend-only Groq key for AI quality notes | Never exposed to Flutter |
 
-Copy `.env.example` to `.env` to start. `backend/envfile.py` reads it with the
-standard library only - no added dependency - and an already-set variable is
-never overwritten, so a platform's secret store always wins.
+`backend/envfile.py` loads `.env` with the standard library. Existing process
+environment variables are never overwritten, so deployment secret stores win.
 
-The Flutter client does not read `.env`; it takes its base URL at build time:
+The Flutter client does not read `.env`; pass its API base URL at build/run time:
 
 ```bash
 flutter run -d chrome --dart-define=CACAO_API=http://127.0.0.1:8000
 ```
+
+Test/tooling variables: `CACAO_API`, `CACAO_CNN`, `CACAO_CA` for backend e2e tests.
+
+## CNN deployment note
+
+The CNN service requires the intended production model files:
+- `cnn_service/model/cacao_model.onnx`
+- `cnn_service/model/cut_test_validator_candidate.onnx`
+
+These ONNX files are ignored by Git and excluded by default Docker context rules
+except for the required production models. Provision them before building/deploying
+the CNN container. The Docker build fails fast if required models are missing.
+At runtime, `/health` reports active engine and readiness; missing CNN model does
+not report production CNN as ready. Heuristic fallback is only available when
+`CACAO_ALLOW_HEURISTIC_FALLBACK=true` is explicitly set for non-production use.

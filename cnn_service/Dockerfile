@@ -21,12 +21,15 @@ RUN pip install -r requirements.txt
 
 COPY . .
 
-# classifier.py looks for a trained model in model/. The directory is shipped
-# empty on purpose - the coursework machine has no training dataset yet, so the
-# service falls back to its colour-statistics baseline and answers
-# "waiting" until a .keras/.h5/.onnx file is dropped in.
+# Production requires the intended CNN classifier and validator models.
+# Provision model/cacao_model.onnx and model/cut_test_validator_candidate.onnx
+# into the build context (or mount them at runtime) before starting the service.
+# The build fails fast if required models are missing to avoid silent fallback.
+RUN test -f /app/model/cacao_model.onnx \
+    && test -f /app/model/cut_test_validator_candidate.onnx \
+    || (echo "ERROR: Required CNN model files are missing. Provision model/cacao_model.onnx and model/cut_test_validator_candidate.onnx before building/deploying." >&2; exit 1)
+
 RUN useradd --create-home --uid 10002 cacao \
-    && mkdir -p /app/model \
     && chown -R cacao:cacao /app
 USER cacao
 

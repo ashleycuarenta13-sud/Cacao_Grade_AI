@@ -23,7 +23,7 @@ typedef FarmerBatchReportSaver = Future<void> Function(
 /// Inputs for one farmer-owned batch report.
 ///
 /// Only values already present in the loaded batch payload or the signed-in
-/// session are accepted. Exporting never calls classification or Ollama.
+/// session are accepted. Exporting never calls classification or AI generation.
 class FarmerBatchReportData {
   const FarmerBatchReportData({
     required this.batch,

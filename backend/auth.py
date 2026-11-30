@@ -1217,6 +1217,31 @@ _PROFILE_COLUMNS = """
 
 
 
+def _normalize_profile_picture(value) -> str:
+    """Normalize legacy profile picture references to canonical upload paths.
+
+    Canonical stored form: /uploads/profile_pictures/<filename>
+    Legacy bare filenames are resolved to that path for backward compatibility.
+    Empty/URLs/absolute upload paths are preserved.
+    """
+    raw = str(value or "").strip()
+    if not raw:
+        return ""
+    if raw.startswith("http://") or raw.startswith("https://"):
+        return raw
+    if raw.startswith("/uploads/profile_pictures/"):
+        return raw
+    if raw.startswith("/uploads/"):
+        return raw
+    # Legacy bare filename or Windows-style name - keep only basename.
+    name = raw.replace("\\", "/").split("/")[-1].strip()
+    if not name:
+        return ""
+    if re.fullmatch(r"[A-Za-z0-9._-]+\.(?:jpg|jpeg|png)", name, re.IGNORECASE):
+        return f"/uploads/profile_pictures/{name}"
+    return raw
+
+
 def _profile_dict(row) -> dict:
 
     return {
@@ -1233,7 +1258,7 @@ def _profile_dict(row) -> dict:
 
         "created_at": row[5],
 
-        "profile_picture": row[6] or "",
+        "profile_picture": _normalize_profile_picture(row[6]),
 
         "date_of_birth": row[7].isoformat() if row[7] else None,
 
@@ -1377,11 +1402,17 @@ def update_user_profile(user_id: int, full_name=None, contact=None,
 
 
 
+        normalized_fields = dict(fields)
+        if "profile_picture" in normalized_fields and normalized_fields["profile_picture"] is not None:
+            normalized_fields["profile_picture"] = _normalize_profile_picture(
+                normalized_fields["profile_picture"]
+            )
+
         assignments = ["full_name = %s", "contact = %s", "email = %s"]
 
         values = [new_name, new_contact, new_email]
 
-        for column, value in fields.items():
+        for column, value in normalized_fields.items():
 
             assignments.append(f"{column} = %s")
 
@@ -1562,6 +1593,9 @@ def change_user_password(user_id: int, current_password: str,
             (hash_password(new_password), user_id)
 
         )
+        # Revoke all existing sessions so a stolen session cannot survive a
+        # password change. This matches the password reset flow.
+        cursor.execute("DELETE FROM sessions WHERE user_id = %s", (user_id,))
 
         conn.commit()
 

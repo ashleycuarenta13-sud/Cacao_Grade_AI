@@ -3,7 +3,6 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:cacao/services/api_service.dart';
 import 'package:cacao/models/models.dart';
 import 'package:cacao/providers/state.dart';
 import 'package:cacao/routes/app_routes.dart';
@@ -89,17 +88,120 @@ class LandingPage extends ConsumerStatefulWidget {
 class _LandingPageState extends ConsumerState<LandingPage> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   final _keys = {'home': GlobalKey(), 'about': GlobalKey(), 'how': GlobalKey()};
+  bool _dashboardNavigationInFlight = false;
 
   @override
   void initState() {
     super.initState();
-    // Same behaviour as the web frontend's session guard: a stored session
-    // goes straight to its own dashboard.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final user = ref.read(authProvider);
-      if (user != null && mounted) _openDashboard(user);
+      _bootstrapSession();
     });
+  }
+
+  void _bootstrapSession() {
+    final status = ref.read(authSessionStatusProvider).status;
+    final notifier = ref.read(authProvider.notifier);
+    final hasTokenUser = notifier.hasPersistedSession;
+    if (status == AuthSessionStatus.authenticated) {
+      final user = ref.read(authProvider);
+      if (user != null) _openDashboard(user);
+      return;
+    }
+    if (status == AuthSessionStatus.validating) return;
+    if (hasTokenUser || status == AuthSessionStatus.initial) {
+      if (hasTokenUser) {
+        notifier.restoreSession();
+      } else {
+        ref.read(authSessionStatusProvider.notifier).set(
+              const AuthSessionStatusState.unauthenticated(),
+            );
+      }
+    }
+  }
+
+  bool _shouldBlockForAuth(AuthSessionStatusState authStatus) {
+    if (authStatus.status == AuthSessionStatus.validating ||
+        authStatus.status == AuthSessionStatus.backendUnavailable) {
+      return true;
+    }
+    if (authStatus.status == AuthSessionStatus.initial) {
+      return ref.read(authProvider.notifier).hasPersistedSession;
+    }
+    return false;
+  }
+
+  Widget _authGate(AuthSessionStatusState authStatus, bool wide) {
+    final unavailable =
+        authStatus.status == AuthSessionStatus.backendUnavailable;
+    return Positioned.fill(
+      child: ColoredBox(
+        color: const Color(0xCC120805),
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: _glass(
+                radius: 24,
+                blur: 16,
+                padding: EdgeInsets.all(wide ? 28 : 22),
+                color: const Color(0xC424100A),
+                border: const Color(0x47DEA650),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      unavailable ? Icons.cloud_off_outlined : Icons.lock_clock_outlined,
+                      color: _C.gold,
+                      size: 34,
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      unavailable ? 'Session Verification Unavailable' : 'Verifying Session',
+                      textAlign: TextAlign.center,
+                      style: _display(wide ? 28 : 24, height: 1.2),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      unavailable
+                          ? (authStatus.message ??
+                              'Cannot reach the backend server. Check your connection and try again.')
+                          : 'Confirming your saved session with the server before opening your dashboard.',
+                      textAlign: TextAlign.center,
+                      style: _sans(14, color: _C.softText, height: 1.6),
+                    ),
+                    const SizedBox(height: 20),
+                    if (!unavailable)
+                      const CircularProgressIndicator(color: _C.gold)
+                    else
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 12,
+                        alignment: WrapAlignment.center,
+                        children: [
+                          _primaryBtn(
+                            'Retry',
+                            () => ref.read(authProvider.notifier).restoreSession(),
+                            compact: true,
+                          ),
+                          _outlineBtn(
+                            'Sign out locally',
+                            () async {
+                              await ref.read(authProvider.notifier).clearInvalidSession();
+                            },
+                            compact: true,
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   void _scrollTo(String k) {
@@ -118,12 +220,20 @@ class _LandingPageState extends ConsumerState<LandingPage> {
 
   Widget portalFor(AppUser user) => buildPortal(user);
 
-  void _openDashboard(AppUser user) =>
-      Navigator.of(context).push(AppRoutes.page(portalFor(user)));
+  Future<void> _openDashboard(AppUser user) async {
+    if (_dashboardNavigationInFlight || !mounted) return;
+    final status = ref.read(authSessionStatusProvider).status;
+    if (status != AuthSessionStatus.authenticated) return;
+    _dashboardNavigationInFlight = true;
+    try {
+      await Navigator.of(context).push(AppRoutes.page(portalFor(user)));
+    } finally {
+      if (mounted) _dashboardNavigationInFlight = false;
+    }
+  }
 
   Future<void> _logout() async {
-    ref.read(authProvider.notifier).signOut();
-    await CacaoApi.logout();
+    await ref.read(authProvider.notifier).signOut(clearServerSession: true);
     if (!mounted) return;
     Navigator.of(context).popUntil((route) => route.isFirst);
   }
@@ -159,10 +269,26 @@ class _LandingPageState extends ConsumerState<LandingPage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<AuthSessionStatusState>(authSessionStatusProvider, (prev, next) {
+      if (!mounted) return;
+      if (next.status == AuthSessionStatus.authenticated &&
+          prev?.status != AuthSessionStatus.authenticated) {
+        final user = ref.read(authProvider);
+        if (user != null) _openDashboard(user);
+      }
+      if (next.status == AuthSessionStatus.unauthenticated ||
+          next.status == AuthSessionStatus.backendUnavailable) {
+        _dashboardNavigationInFlight = false;
+      }
+    });
+
     final size = MediaQuery.of(context).size;
     final w = size.width;
     final wide = w >= 950;
-    final session = ref.watch(authProvider);
+    final authStatus = ref.watch(authSessionStatusProvider);
+    final session = authStatus.status == AuthSessionStatus.authenticated
+        ? ref.watch(authProvider)
+        : null;
     final side = wide ? 40.0 : 18.0;
 
     return Scaffold(
@@ -207,6 +333,7 @@ class _LandingPageState extends ConsumerState<LandingPage> {
             right: side,
             child: _navbar(wide, session),
           ),
+          if (_shouldBlockForAuth(authStatus)) _authGate(authStatus, wide),
         ],
       ),
     );

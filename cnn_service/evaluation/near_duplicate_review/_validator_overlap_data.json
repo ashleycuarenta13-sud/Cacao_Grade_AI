@@ -1,0 +1,461 @@
+{
+  "train": {
+    "external_images": 61,
+    "validator_images": 412,
+    "pairs_le_10": 31,
+    "distance_distribution": {
+      "0": 11,
+      "7": 2,
+      "8": 2,
+      "9": 9,
+      "10": 7
+    },
+    "distance_zero_pairs": 11,
+    "distance_zero_examples": [
+      {
+        "external_image": "cnn_service\\external_validation\\valid_cut_test\\grano__Fermentado-F406_jpg.rf.5cbdf19dc4d97c86d44f281100ad2e58.jpg",
+        "validator_image": "cnn_service\\validator_dataset\\train\\valid_cut_test\\00031.jpg",
+        "hamming_distance": 0,
+        "visual_classification": "Uncertain",
+        "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+      },
+      {
+        "external_image": "cnn_service\\external_validation\\valid_cut_test\\grano__Fermentado-F407_jpg.rf.61636ba7b036a92bc0291c615c482d82.jpg",
+        "validator_image": "cnn_service\\validator_dataset\\train\\valid_cut_test\\00092.jpg",
+        "hamming_distance": 0,
+        "visual_classification": "Uncertain",
+        "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+      },
+      {
+        "external_image": "cnn_service\\external_validation\\valid_cut_test\\grano__Fermentado-F408_jpg.rf.ba9ee7df23d4eab2ad66afbc3f8a868c.jpg",
+        "validator_image": "cnn_service\\validator_dataset\\train\\valid_cut_test\\00053.jpg",
+        "hamming_distance": 0,
+        "visual_classification": "Uncertain",
+        "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+      },
+      {
+        "external_image": "cnn_service\\external_validation\\valid_cut_test\\grano__Fermentado-F411_jpg.rf.a63396da55114ea40dce9acc86194770.jpg",
+        "validator_image": "cnn_service\\validator_dataset\\train\\valid_cut_test\\00024.jpg",
+        "hamming_distance": 0,
+        "visual_classification": "Uncertain",
+        "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+      },
+      {
+        "external_image": "cnn_service\\external_validation\\valid_cut_test\\grano__Fermentado-F416_jpg.rf.4e04993131d3c59807836d9567c6a5bb.jpg",
+        "validator_image": "cnn_service\\validator_dataset\\train\\valid_cut_test\\00084.jpg",
+        "hamming_distance": 0,
+        "visual_classification": "Uncertain",
+        "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+      },
+      {
+        "external_image": "cnn_service\\external_validation\\valid_cut_test\\grano__Fermentado-F417_jpg.rf.90db13c4fee7c69f9fa6e625dd855b6e.jpg",
+        "validator_image": "cnn_service\\validator_dataset\\train\\valid_cut_test\\00056.jpg",
+        "hamming_distance": 0,
+        "visual_classification": "Uncertain",
+        "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+      },
+      {
+        "external_image": "cnn_service\\external_validation\\valid_cut_test\\grano__Fermentado-F418_jpg.rf.0974f83a261a56ed5cf46a127c957d40.jpg",
+        "validator_image": "cnn_service\\validator_dataset\\train\\valid_cut_test\\00027.jpg",
+        "hamming_distance": 0,
+        "visual_classification": "Uncertain",
+        "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+      },
+      {
+        "external_image": "cnn_service\\external_validation\\valid_cut_test\\grano__Fermentado-F419_jpg.rf.2838d7f05c100ffb2c136b566244ed94.jpg",
+        "validator_image": "cnn_service\\validator_dataset\\train\\valid_cut_test\\00055.jpg",
+        "hamming_distance": 0,
+        "visual_classification": "Uncertain",
+        "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+      },
+      {
+        "external_image": "cnn_service\\external_validation\\valid_cut_test\\grano__Fermentado-F421_jpg.rf.e313ecab8297634f753c987ba4b64a25.jpg",
+        "validator_image": "cnn_service\\validator_dataset\\train\\valid_cut_test\\00058.jpg",
+        "hamming_distance": 0,
+        "visual_classification": "Uncertain",
+        "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+      },
+      {
+        "external_image": "cnn_service\\external_validation\\valid_cut_test\\grano__Pizarroso-F202_jpg.rf.30c68251c0b70f6e9ff269c4a9ff66cc.jpg",
+        "validator_image": "cnn_service\\validator_dataset\\train\\valid_cut_test\\00069.jpg",
+        "hamming_distance": 0,
+        "visual_classification": "Uncertain",
+        "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+      },
+      {
+        "external_image": "cnn_service\\external_validation\\valid_cut_test\\grano__Pizarroso-F206_jpg.rf.17df348fe17f018b1a67e2d72a184098.jpg",
+        "validator_image": "cnn_service\\validator_dataset\\train\\valid_cut_test\\00067.jpg",
+        "hamming_distance": 0,
+        "visual_classification": "Uncertain",
+        "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+      }
+    ]
+  },
+  "valid": {
+    "external_images": 61,
+    "validator_images": 85,
+    "pairs_le_10": 9,
+    "distance_distribution": {
+      "0": 1,
+      "3": 1,
+      "8": 2,
+      "9": 5
+    },
+    "distance_zero_pairs": 1,
+    "distance_zero_examples": [
+      {
+        "external_image": "cnn_service\\external_validation\\valid_cut_test\\grano__Pizarroso-F207_jpg.rf.f6254204a5a622ed3b3b94b5f9fb8fab.jpg",
+        "validator_image": "cnn_service\\validator_dataset\\valid\\valid_cut_test\\00003.jpg",
+        "hamming_distance": 0,
+        "visual_classification": "Uncertain",
+        "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+      }
+    ]
+  },
+  "test": {
+    "external_images": 61,
+    "validator_images": 86,
+    "pairs_le_10": 6,
+    "distance_distribution": {
+      "0": 2,
+      "3": 1,
+      "7": 1,
+      "8": 1,
+      "9": 1
+    },
+    "distance_zero_pairs": 2,
+    "distance_zero_examples": [
+      {
+        "external_image": "cnn_service\\external_validation\\valid_cut_test\\grano__Fermentado-F409_jpg.rf.3d48c7e93b17eea4e6c6042cff8d8ba7.jpg",
+        "validator_image": "cnn_service\\validator_dataset\\test\\valid_cut_test\\00016.jpg",
+        "hamming_distance": 0,
+        "visual_classification": "Uncertain",
+        "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+      },
+      {
+        "external_image": "cnn_service\\external_validation\\valid_cut_test\\grano__Pizarroso-F207_jpg.rf.a6d86c4c8e9dc92f23dc69d5d43bc5c5.jpg",
+        "validator_image": "cnn_service\\validator_dataset\\test\\valid_cut_test\\00013.jpg",
+        "hamming_distance": 0,
+        "visual_classification": "Uncertain",
+        "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+      }
+    ]
+  },
+  "exact_raw_byte_overlap_groups": {
+    "groups_involving_external_validation": 30,
+    "examples": [
+      {
+        "sha256": "34724534e554cf2bcd8c7ef40a102fb360b92c739fd3e0f5b6051e49b732146b",
+        "members": [
+          {
+            "dataset": "CacaoFermentations_dataset",
+            "split": "source",
+            "class": "over_fermented",
+            "path": "cnn_service\\CacaoFermentations_dataset\\over_fermented\\grano__Fermentado-F417_jpg.rf.90db13c4fee7c69f9fa6e625dd855b6e.jpg"
+          },
+          {
+            "dataset": "CacaoFermentations_dataset",
+            "split": "source",
+            "class": "well_fermented",
+            "path": "cnn_service\\CacaoFermentations_dataset\\well_fermented\\grano__Fermentado-F417_jpg.rf.90db13c4fee7c69f9fa6e625dd855b6e.jpg"
+          },
+          {
+            "dataset": "validation_dataset",
+            "split": "source",
+            "class": "valid_cut_test",
+            "path": "cnn_service\\validation_dataset\\valid_cut_test\\grano__Fermentado-F417_jpg.rf.90db13c4fee7c69f9fa6e625dd855b6e.jpg"
+          },
+          {
+            "dataset": "validation_dataset_v2",
+            "split": "source",
+            "class": "valid_cut_test",
+            "path": "cnn_service\\validation_dataset_v2\\valid_cut_test\\grano__Fermentado-F417_jpg.rf.90db13c4fee7c69f9fa6e625dd855b6e.jpg"
+          },
+          {
+            "dataset": "external_validation",
+            "split": "source",
+            "class": "valid_cut_test",
+            "path": "cnn_service\\external_validation\\valid_cut_test\\grano__Fermentado-F417_jpg.rf.90db13c4fee7c69f9fa6e625dd855b6e.jpg"
+          }
+        ]
+      },
+      {
+        "sha256": "b79e48436150cc09cc35e6d80e3df7f306d5e053506c02ebf425828989bf976b",
+        "members": [
+          {
+            "dataset": "CacaoFermentations_dataset",
+            "split": "source",
+            "class": "over_fermented",
+            "path": "cnn_service\\CacaoFermentations_dataset\\over_fermented\\grano__Fermentado-F419_jpg.rf.2838d7f05c100ffb2c136b566244ed94.jpg"
+          },
+          {
+            "dataset": "CacaoFermentations_dataset",
+            "split": "source",
+            "class": "well_fermented",
+            "path": "cnn_service\\CacaoFermentations_dataset\\well_fermented\\grano__Fermentado-F419_jpg.rf.2838d7f05c100ffb2c136b566244ed94.jpg"
+          },
+          {
+            "dataset": "validation_dataset",
+            "split": "source",
+            "class": "valid_cut_test",
+            "path": "cnn_service\\validation_dataset\\valid_cut_test\\grano__Fermentado-F419_jpg.rf.2838d7f05c100ffb2c136b566244ed94.jpg"
+          },
+          {
+            "dataset": "validation_dataset_v2",
+            "split": "source",
+            "class": "valid_cut_test",
+            "path": "cnn_service\\validation_dataset_v2\\valid_cut_test\\grano__Fermentado-F419_jpg.rf.2838d7f05c100ffb2c136b566244ed94.jpg"
+          },
+          {
+            "dataset": "external_validation",
+            "split": "source",
+            "class": "valid_cut_test",
+            "path": "cnn_service\\external_validation\\valid_cut_test\\grano__Fermentado-F419_jpg.rf.2838d7f05c100ffb2c136b566244ed94.jpg"
+          }
+        ]
+      },
+      {
+        "sha256": "6970aff5b9742015d7e9b2fba34e37365deb0a3db0c9f3f1e66689c82f03d545",
+        "members": [
+          {
+            "dataset": "CacaoFermentations_dataset",
+            "split": "source",
+            "class": "over_fermented",
+            "path": "cnn_service\\CacaoFermentations_dataset\\over_fermented\\grano__Fermentado-F630_jpg.rf.ae70cb4c53769cea6ba2b09ff2a87f9c.jpg"
+          },
+          {
+            "dataset": "external_validation",
+            "split": "source",
+            "class": "valid_cut_test",
+            "path": "cnn_service\\external_validation\\valid_cut_test\\grano__Fermentado-F630_jpg.rf.ae70cb4c53769cea6ba2b09ff2a87f9c.jpg"
+          }
+        ]
+      },
+      {
+        "sha256": "f8bcf5e3125fc36f1c5f4166a955d6744642335595880916d2b49a7cc9bcb32b",
+        "members": [
+          {
+            "dataset": "CacaoFermentations_dataset",
+            "split": "source",
+            "class": "over_fermented",
+            "path": "cnn_service\\CacaoFermentations_dataset\\over_fermented\\grano__Fermentado-F631_jpg.rf.a7326de44aac2ba537924a39264140f7.jpg"
+          },
+          {
+            "dataset": "external_validation",
+            "split": "source",
+            "class": "valid_cut_test",
+            "path": "cnn_service\\external_validation\\valid_cut_test\\grano__Fermentado-F631_jpg.rf.a7326de44aac2ba537924a39264140f7.jpg"
+          }
+        ]
+      },
+      {
+        "sha256": "7ef7568adc627d88e8763f8500224ee3f565e00385ae00a7fd099d51ee4f1e46",
+        "members": [
+          {
+            "dataset": "CacaoFermentations_dataset",
+            "split": "source",
+            "class": "over_fermented",
+            "path": "cnn_service\\CacaoFermentations_dataset\\over_fermented\\grano__Fermentado-F636_jpg.rf.9bdeeab28050026a64077ae602a361c0.jpg"
+          },
+          {
+            "dataset": "external_validation",
+            "split": "source",
+            "class": "valid_cut_test",
+            "path": "cnn_service\\external_validation\\valid_cut_test\\grano__Fermentado-F636_jpg.rf.9bdeeab28050026a64077ae602a361c0.jpg"
+          }
+        ]
+      },
+      {
+        "sha256": "bdef5139844eda7aa87dd7113f9c607510770946bf5bded502c7e6551ac2c4ca",
+        "members": [
+          {
+            "dataset": "CacaoFermentations_dataset",
+            "split": "source",
+            "class": "over_fermented",
+            "path": "cnn_service\\CacaoFermentations_dataset\\over_fermented\\grano__Fermentado-F670_jpg.rf.4247ae6444f4061991ed9d062da5f3b0.jpg"
+          },
+          {
+            "dataset": "external_validation",
+            "split": "source",
+            "class": "valid_cut_test",
+            "path": "cnn_service\\external_validation\\valid_cut_test\\grano__Fermentado-F670_jpg.rf.4247ae6444f4061991ed9d062da5f3b0.jpg"
+          }
+        ]
+      },
+      {
+        "sha256": "9156fa16d23897b1aacadb8fcd72d586407e3015b20927e000c8a3d852b1b1fb",
+        "members": [
+          {
+            "dataset": "CacaoFermentations_dataset",
+            "split": "source",
+            "class": "over_fermented",
+            "path": "cnn_service\\CacaoFermentations_dataset\\over_fermented\\org01__Good_39_det01_jpg.rf.3db57b64929ca75b1050247ec2d3d2e5.jpg"
+          },
+          {
+            "dataset": "external_validation",
+            "split": "source",
+            "class": "valid_cut_test",
+            "path": "cnn_service\\external_validation\\valid_cut_test\\org01__Good_39_det01_jpg.rf.3db57b64929ca75b1050247ec2d3d2e5.jpg"
+          }
+        ]
+      },
+      {
+        "sha256": "f9a7dd619d2c71bd35a8789583d0b5a8f96be507ef3d263bdc6184e22581f357",
+        "members": [
+          {
+            "dataset": "CacaoFermentations_dataset",
+            "split": "source",
+            "class": "partially_fermented",
+            "path": "cnn_service\\CacaoFermentations_dataset\\partially_fermented\\grano__Pizarroso-F384_jpg.rf.16835e385fb36892c87f1bbb95bd69d5.jpg"
+          },
+          {
+            "dataset": "external_validation",
+            "split": "source",
+            "class": "valid_cut_test",
+            "path": "cnn_service\\external_validation\\valid_cut_test\\grano__Pizarroso-F384_jpg.rf.16835e385fb36892c87f1bbb95bd69d5.jpg"
+          }
+        ]
+      },
+      {
+        "sha256": "e4d4b38f24cf117db983982e958a5b505c5fbe39a854f9c04aa72c782cf6fc51",
+        "members": [
+          {
+            "dataset": "CacaoFermentations_dataset",
+            "split": "source",
+            "class": "partially_fermented",
+            "path": "cnn_service\\CacaoFermentations_dataset\\partially_fermented\\grano__Pizarroso-F385_jpg.rf.b362023cb30be7d2eedc38ac8f73c322.jpg"
+          },
+          {
+            "dataset": "external_validation",
+            "split": "source",
+            "class": "valid_cut_test",
+            "path": "cnn_service\\external_validation\\valid_cut_test\\grano__Pizarroso-F385_jpg.rf.b362023cb30be7d2eedc38ac8f73c322.jpg"
+          }
+        ]
+      },
+      {
+        "sha256": "bf42f175bb3a81bb2228d9be6cda145e6165a468ed927f99d7cd6bd8c2214254",
+        "members": [
+          {
+            "dataset": "CacaoFermentations_dataset",
+            "split": "source",
+            "class": "partially_fermented",
+            "path": "cnn_service\\CacaoFermentations_dataset\\partially_fermented\\grano__Pizarroso-F390_jpg.rf.31bb5246660510de59eb550bb7c69cf0.jpg"
+          },
+          {
+            "dataset": "external_validation",
+            "split": "source",
+            "class": "valid_cut_test",
+            "path": "cnn_service\\external_validation\\valid_cut_test\\grano__Pizarroso-F390_jpg.rf.31bb5246660510de59eb550bb7c69cf0.jpg"
+          }
+        ]
+      },
+      {
+        "sha256": "3fd728ddc7e4f3a79b297ef630361535df0fbb67bd7c39374a8514dec6062f17",
+        "members": [
+          {
+            "dataset": "CacaoFermentations_dataset",
+            "split": "source",
+            "class": "partially_fermented",
+            "path": "cnn_service\\CacaoFermentations_dataset\\partially_fermented\\grano__Pizarroso-F391_jpg.rf.f2ebc4d869227eb2447d8c48b62b3661.jpg"
+          },
+          {
+            "dataset": "external_validation",
+            "split": "source",
+            "class": "valid_cut_test",
+            "path": "cnn_service\\external_validation\\valid_cut_test\\grano__Pizarroso-F391_jpg.rf.f2ebc4d869227eb2447d8c48b62b3661.jpg"
+          }
+        ]
+      },
+      {
+        "sha256": "95413c622463420e307460c1c91176ea2eeb04375a8ca4534c5a02a21373282c",
+        "members": [
+          {
+            "dataset": "CacaoFermentations_dataset",
+            "split": "source",
+            "class": "partially_fermented",
+            "path": "cnn_service\\CacaoFermentations_dataset\\partially_fermented\\grano__Pizarroso-F393_jpg.rf.02c968d61f1238a79cd5dbe14918b6d5.jpg"
+          },
+          {
+            "dataset": "external_validation",
+            "split": "source",
+            "class": "valid_cut_test",
+            "path": "cnn_service\\external_validation\\valid_cut_test\\grano__Pizarroso-F393_jpg.rf.02c968d61f1238a79cd5dbe14918b6d5.jpg"
+          }
+        ]
+      }
+    ]
+  },
+  "validator_internal_exact_duplicate_groups": 0,
+  "metric_verification": {
+    "validator_dataset/test": {
+      "images": 86,
+      "correct": 86,
+      "accuracy": 1.0,
+      "confusion_matrix": [
+        [
+          65,
+          0
+        ],
+        [
+          0,
+          21
+        ]
+      ],
+      "matches_stored_metrics": true
+    },
+    "validator_dataset/valid": {
+      "images": 85,
+      "correct": 85,
+      "accuracy": 1.0,
+      "confusion_matrix": [
+        [
+          64,
+          0
+        ],
+        [
+          0,
+          21
+        ]
+      ],
+      "matches_stored_metrics": true
+    },
+    "external_validation": {
+      "images": 61,
+      "correct": 61,
+      "accuracy": 1.0,
+      "confusion_matrix": [
+        [
+          31,
+          0
+        ],
+        [
+          0,
+          30
+        ]
+      ],
+      "matches_stored_metrics": true
+    }
+  },
+  "contact_sheet": "cnn_service\\evaluation\\near_duplicate_review\\contact_sheets\\validator_overlap_d0_sheet01.png",
+  "contact_sheet_pair_ids": [
+    "VT01",
+    "VT02",
+    "VT03",
+    "VT04",
+    "VT05",
+    "VT06",
+    "VT07",
+    "VT08",
+    "VT09",
+    "VT10",
+    "VT11",
+    "VV01",
+    "VT01",
+    "VT02"
+  ],
+  "human_visual_review": {
+    "status": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only",
+    "contact_sheet": "cnn_service\\evaluation\\near_duplicate_review\\contact_sheets\\validator_overlap_d0_sheet01.png"
+  }
+}

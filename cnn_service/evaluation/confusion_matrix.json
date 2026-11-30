@@ -1,0 +1,36 @@
+{
+  "class_order": [
+    "unfermented",
+    "partially_fermented",
+    "well_fermented",
+    "over_fermented"
+  ],
+  "rows": "ground_truth",
+  "columns": "prediction",
+  "matrix": [
+    [
+      14,
+      1,
+      0,
+      0
+    ],
+    [
+      5,
+      71,
+      8,
+      0
+    ],
+    [
+      0,
+      3,
+      35,
+      5
+    ],
+    [
+      0,
+      0,
+      8,
+      117
+    ]
+  ]
+}

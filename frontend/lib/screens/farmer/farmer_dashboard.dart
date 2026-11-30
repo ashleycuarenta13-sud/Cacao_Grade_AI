@@ -447,7 +447,9 @@ class _Overview extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Container(
-          height: 245,
+          // The hero must grow with its content on phone-width layouts; a
+          // fixed 245px height overflowed the wrapped buttons and copy.
+          constraints: const BoxConstraints(minHeight: 245),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(22),
             boxShadow: [
@@ -461,21 +463,29 @@ class _Overview extends ConsumerWidget {
           child: ClipRRect(
             borderRadius: BorderRadius.circular(22),
             child: Stack(
-              fit: StackFit.expand,
+              // Background layers fill whatever height the hero content needs.
+              alignment: Alignment.centerLeft,
               children: [
                 // Full hero background image
-                Image.asset('assets/images/cacao-beans.png', fit: BoxFit.cover),
+                Positioned.fill(
+                  child: Image.asset(
+                    'assets/images/cacao-beans.png',
+                    fit: BoxFit.cover,
+                  ),
+                ),
                 // Dark overlay for readable content
-                Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.centerLeft,
-                      end: Alignment.centerRight,
-                      colors: [
-                        AppColors.brown950.withValues(alpha: 0.90),
-                        AppColors.brown950.withValues(alpha: 0.70),
-                        AppColors.brown950.withValues(alpha: 0.35),
-                      ],
+                Positioned.fill(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.centerLeft,
+                        end: Alignment.centerRight,
+                        colors: [
+                          AppColors.brown950.withValues(alpha: 0.90),
+                          AppColors.brown950.withValues(alpha: 0.70),
+                          AppColors.brown950.withValues(alpha: 0.35),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -1769,8 +1779,7 @@ _RecordsFailureKind _recordsFailureKind(Object error) {
 
 Future<void> _endSession(WidgetRef ref, BuildContext context) async {
   if (ref.read(authProvider) == null) return;
-  ref.read(authProvider.notifier).signOut();
-  await CacaoApi.logout();
+  await ref.read(authProvider.notifier).signOut(clearServerSession: true);
   if (context.mounted) {
     Navigator.of(context).popUntil((route) => route.isFirst);
   }

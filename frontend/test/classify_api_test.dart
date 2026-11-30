@@ -179,4 +179,74 @@ void main() {
       contains('content-type: image/jpeg'),
     );
   });
+
+  test('a fallback-ready draft can proceed through the save workflow', () async {
+    final submittedDraftIds = <String>[];
+
+    CacaoApi.client = fakeBackend((request) async {
+      final path = request.url.path;
+
+      if (request.method == 'GET' &&
+          path == '/api/analysis-draft/draft-123') {
+        return http.Response(
+          jsonEncode({
+            'status': 'success',
+            'draft_id': 'draft-123',
+            'ai_ready': true,
+            'ai_status': 'fallback',
+            'quality_notes': 'Fallback quality notes',
+            'recommendation': 'Fallback recommendation',
+            'predicted_class': 'partially_fermented',
+            'confidence': 0.71,
+            'engine': 'rule_based_fallback',
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+
+      if (request.method == 'POST' && path == '/api/submit-analysis') {
+        final body = utf8.decode(request.bodyBytes);
+        submittedDraftIds.add(
+          body.contains('draft-123') ? 'draft-123' : 'unexpected-body',
+        );
+        return http.Response(
+          jsonEncode({
+            'status': 'success',
+            'saved': true,
+            'batch_id': 42,
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+
+      return http.Response(
+        jsonEncode({'detail': 'Unexpected request: $path'}),
+        404,
+        headers: {'content-type': 'application/json'},
+      );
+    });
+
+    final draft = await CacaoApi.getAnalysisDraft(draftId: 'draft-123');
+
+    expect(draft['ai_ready'], true);
+    expect(draft['ai_status'], 'fallback');
+    expect(draft['quality_notes'], 'Fallback quality notes');
+    expect(draft['recommendation'], 'Fallback recommendation');
+    expect(draft['predicted_class'], 'partially_fermented');
+    expect(draft['confidence'], 0.71);
+
+    // Matches the production _saveDraft() branch: ready drafts, including
+    // completed fallbacks, are submitted without further polling.
+    if (draft['ai_ready'] == true) {
+      final saved = await CacaoApi.submitAnalysis(
+        draftId: '${draft['draft_id']}',
+      );
+      expect(saved['saved'], true);
+      expect(saved['batch_id'], 42);
+    }
+
+    expect(submittedDraftIds, ['draft-123']);
+  });
 }

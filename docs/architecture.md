@@ -24,7 +24,12 @@ flowchart LR
 
     subgraph CNN["CNN inference service  -  /cnn_service"]
         direction TB
-        MODEL["model.keras / .h5 / .onnx<br/>fallback: colour-statistics baseline"]
+        MODEL["cacao_model.onnx<br/>required production CNN<br/>heuristic fallback only if explicitly enabled"]
+    end
+
+    subgraph GROQ["Groq API  -  backend-only"]
+        direction TB
+        AI["openai/gpt-oss-20b<br/>text-only quality guidance"]
     end
 
     PG[("PostgreSQL<br/>roles - users<br/>sessions - batches<br/>classification_records")]
@@ -37,6 +42,8 @@ flowchart LR
     BIZ --> STORE
     BIZ -->|"forward photo"| MODEL
     MODEL -->|"class + confidence"| BIZ
+    BIZ -->|"CNN metadata only - no photo or key"| AI
+    AI -->|"four text sections"| BIZ
     BIZ --> PG
     BIZ -->|"200 JSON"| CLIENT
     Q -.->|"retry after network recovers"| CLIENT
@@ -68,14 +75,18 @@ automated classification.*
 | Persistence (PostgreSQL) | Tables, relationships, constraints, transactions | UI logic or route navigation |
 | Version control (Git) | Source history, collaboration | Running the production system |
 
-## Two hops, both configurable
+## Three service hops
 
 ```
 Flutter  ──https──▶  FastAPI  ──https──▶  CNN service
-   :8000                                    :8001
+   :8000               │                    :8001
+                       └────https────▶  Groq API (openai/gpt-oss-20b)
 ```
 
-Both hops are the document's "REST over HTTPS" line. Locally they run as
+The Groq hop is backend-only: the API key never reaches Flutter, and the model
+receives classification metadata rather than the photo. The CNN remains the
+authoritative classifier. The client and CNN hops are the document's "REST over
+HTTPS" line. Locally they run as
 plaintext by default so `RUN.bat` works out of the box; `RUN_SSL.bat` and
 `RUN_CNN_SSL.bat` switch both to TLS using the self-signed certificate
 `backend/make_cert.py` writes to `certs/`, and
@@ -93,6 +104,6 @@ The one design decision worth calling out, because it spans three layers:
 | `5xx` | **`502`** | Queues it and retries |
 | unreachable | **`503`** | Queues it and retries |
 
-`lib/core/pending_uploads.dart` keys its retry policy off exactly this
+`frontend/lib/providers/pending_uploads.dart` keys its retry policy off exactly this
 distinction, which is why the API must never flatten all failures into one
 status code.

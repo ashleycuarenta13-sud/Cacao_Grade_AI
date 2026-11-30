@@ -1,0 +1,174 @@
+{
+  "active_classifier": {
+    "runtime_path": "cnn_service\\model\\cacao_model.onnx",
+    "runtime_file": "cacao_model.onnx",
+    "status": {
+      "ready": true,
+      "engine": "cnn",
+      "model_file": "cacao_model.onnx",
+      "classes": [
+        "unfermented",
+        "partially_fermented",
+        "well_fermented",
+        "over_fermented"
+      ],
+      "detail": "Trained CNN model loaded: cacao_model.onnx",
+      "heuristic_fallback_allowed": false,
+      "required_model_file": "cacao_model.onnx"
+    },
+    "onnx": {
+      "path": "cnn_service\\model\\cacao_model.onnx",
+      "sha256": "20b42d5e20d41e508144b747e006dee230f721fa4930908d93de074b1cdc1466",
+      "size_bytes": 3728495,
+      "ir_version": 8,
+      "opset_imports": [
+        {
+          "domain": "",
+          "version": 17
+        }
+      ],
+      "producer": {
+        "name": "pytorch",
+        "version": "2.14.1"
+      },
+      "graph_name": "main_graph",
+      "inputs": [
+        {
+          "name": "image",
+          "shape": [
+            1,
+            224,
+            224,
+            3
+          ],
+          "elem_type": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "scores",
+          "shape": [
+            1,
+            4
+          ],
+          "elem_type": 1
+        }
+      ],
+      "node_count": 123,
+      "operators": [
+        "Add",
+        "Conv",
+        "Div",
+        "Flatten",
+        "Gemm",
+        "GlobalAveragePool",
+        "HardSigmoid",
+        "HardSwish",
+        "Mul",
+        "Relu",
+        "Sub",
+        "Transpose"
+      ],
+      "initializer_count": 108,
+      "metadata_properties": {}
+    },
+    "load_seconds_measured": 0.05491369997616857,
+    "selected_by_runtime_config": "classifier.REQUIRED_MODEL_FILE / classifier.MODEL_DIR"
+  },
+  "active_validator": {
+    "runtime_path": "cnn_service\\model\\cut_test_validator_candidate.onnx",
+    "status": {
+      "ready": true,
+      "engine": "onnx",
+      "classes": [
+        "invalid_image",
+        "valid_cut_test"
+      ],
+      "input_shape": [
+        "batch_size",
+        3,
+        224,
+        224
+      ],
+      "output_shape": [
+        "batch_size",
+        2
+      ]
+    },
+    "onnx": {
+      "path": "cnn_service\\model\\cut_test_validator_candidate.onnx",
+      "sha256": "ef80c2ebfba6d2163ecf0f51a4b38e68ba4497e00cd13ba5567e95657865783c",
+      "size_bytes": 6089255,
+      "ir_version": 8,
+      "opset_imports": [
+        {
+          "domain": "",
+          "version": 17
+        }
+      ],
+      "producer": {
+        "name": "pytorch",
+        "version": "2.14.1"
+      },
+      "graph_name": "main_graph",
+      "inputs": [
+        {
+          "name": "input",
+          "shape": [
+            "batch_size",
+            3,
+            224,
+            224
+          ],
+          "elem_type": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "logits",
+          "shape": [
+            "batch_size",
+            2
+          ],
+          "elem_type": 1
+        }
+      ],
+      "node_count": 122,
+      "operators": [
+        "Add",
+        "Conv",
+        "Flatten",
+        "Gemm",
+        "GlobalAveragePool",
+        "HardSigmoid",
+        "HardSwish",
+        "Mul",
+        "Relu"
+      ],
+      "initializer_count": 108,
+      "metadata_properties": {}
+    },
+    "load_seconds_measured": 0.05574350000824779,
+    "selected_by_runtime_config": "validator.MODEL_PATH"
+  },
+  "class_order": [
+    "unfermented",
+    "partially_fermented",
+    "well_fermented",
+    "over_fermented"
+  ],
+  "provenance_note": "train.py default --data is cnn_service/dataset and default --out is model/cacao_model.onnx; active model timestamp aligns with the 28 Nov 2026 training run. No training log artifact was found, so provenance is inferred from runtime paths/timestamps rather than a persisted run manifest.",
+  "candidate_hashes": {
+    "cacao_model.onnx": "20b42d5e20d41e508144b747e006dee230f721fa4930908d93de074b1cdc1466",
+    "cacao_model_20epochs_candidate.onnx": "213a2953b881f720fc0512f6c2912f99eb94c579ed29bdb0ba1f62863f198fd3",
+    "cacao_model_backup.onnx": "a0e1bf6eaf06ad4daf4a3941ad1d7d58fcc10439526d8c95930a869a5afbbae5",
+    "cacao_model_before_20epochs.onnx": "a0e1bf6eaf06ad4daf4a3941ad1d7d58fcc10439526d8c95930a869a5afbbae5",
+    "cacao_model_before_50epochs.onnx": "a0e1bf6eaf06ad4daf4a3941ad1d7d58fcc10439526d8c95930a869a5afbbae5",
+    "cacao_model_candidate.onnx": "e23e3971f4fd4e4870bf8ca17bfcbee6590de3762471c68744c5a5dba41e98c9",
+    "cacao_model_clean_candidate.onnx": "6fb933427acf19e8d82dac4a9fef19679e2431d173a7468cff210c30175c15ef",
+    "cacao_model_v2.onnx": "10b90bc9b61a787507135408163765e0e36cb50a2c12707375289417bfefa280",
+    "cacao_model_v3_candidate.onnx": "5fb871a43e82746f9882bd64708dbb9c589f134d965b63d4b16719cef8e63251",
+    "cut_test_validator.onnx": "8efeebb3fba5f56dedda938530f058ce86208d38b0119912e2b359ce059356d2",
+    "cut_test_validator_candidate.onnx": "ef80c2ebfba6d2163ecf0f51a4b38e68ba4497e00cd13ba5567e95657865783c"
+  }
+}

@@ -1,0 +1,385 @@
+{
+  "generated_at_utc": "2026-11-30T08:26:29.881036+00:00",
+  "purpose": "Read-only preparation of human visual review artifacts for the existing CacaoGradeAI CNN evaluation.",
+  "read_only_statement": "No model, dataset image, split, label, production code, database record, prior evaluation artifact, or metric was modified. Only files inside cnn_service/evaluation/human_visual_review were created.",
+  "visual_inspection_status": "Not performed during preparation; human visual review is pending. No visual conclusion is prefilled.",
+  "active_model_hashes": {
+    "classifier_path": "cnn_service\\model\\cacao_model.onnx",
+    "classifier_sha256": "20b42d5e20d41e508144b747e006dee230f721fa4930908d93de074b1cdc1466",
+    "validator_path": "cnn_service\\model\\cut_test_validator_candidate.onnx",
+    "validator_sha256": "ef80c2ebfba6d2163ecf0f51a4b38e68ba4497e00cd13ba5567e95657865783c",
+    "match_prior_artifact": true
+  },
+  "verification": {
+    "rows": 267,
+    "confusion_matrix_recomputed": [
+      [
+        14,
+        1,
+        0,
+        0
+      ],
+      [
+        5,
+        71,
+        8,
+        0
+      ],
+      [
+        0,
+        3,
+        35,
+        5
+      ],
+      [
+        0,
+        0,
+        8,
+        117
+      ]
+    ],
+    "confusion_matrix_stored": [
+      [
+        14,
+        1,
+        0,
+        0
+      ],
+      [
+        5,
+        71,
+        8,
+        0
+      ],
+      [
+        0,
+        3,
+        35,
+        5
+      ],
+      [
+        0,
+        0,
+        8,
+        117
+      ]
+    ],
+    "confusion_matrix_match": true,
+    "accuracy_recomputed": 0.8876404494382022,
+    "accuracy_stored": 0.8876404494382022,
+    "accuracy_match": true,
+    "macro_f1_recomputed": 0.8521651112218641,
+    "macro_f1_stored": 0.8521651112218641,
+    "macro_f1_match": true,
+    "per_class_metrics_match": true,
+    "incorrect_predictions": 30,
+    "high_confidence_errors_ge_080": 13,
+    "high_confidence_errors_ge_090": 5,
+    "confidence_analysis_match": true,
+    "active_classifier_sha256_actual": "20b42d5e20d41e508144b747e006dee230f721fa4930908d93de074b1cdc1466",
+    "active_classifier_sha256_stored": "20b42d5e20d41e508144b747e006dee230f721fa4930908d93de074b1cdc1466",
+    "active_classifier_hash_match": true,
+    "active_validator_sha256_actual": "ef80c2ebfba6d2163ecf0f51a4b38e68ba4497e00cd13ba5567e95657865783c",
+    "active_validator_sha256_stored": "ef80c2ebfba6d2163ecf0f51a4b38e68ba4497e00cd13ba5567e95657865783c",
+    "active_validator_hash_match": true
+  },
+  "prior_artifacts_unchanged": {
+    "checked_file_count": 31,
+    "unchanged": true,
+    "models_unchanged": true
+  },
+  "discrepancies": [],
+  "source_artifacts": [
+    {
+      "path": "cnn_service\\evaluation\\cnn_evaluation_report.md",
+      "sha256": "eade6dd3f56ca85724335992498254f2d64956e388cdf6017b825a9861c97f0b",
+      "size_bytes": 25958
+    },
+    {
+      "path": "cnn_service\\evaluation\\evaluation_results.csv",
+      "sha256": "2662ad844cfe146046e052fc607b2b9a4a24fdc1c88e6d321d61e659fc0875ac",
+      "size_bytes": 156688
+    },
+    {
+      "path": "cnn_service\\evaluation\\confusion_matrix.json",
+      "sha256": "24acf5029cfb73b46ca01c858ee1fe7bc13f6cd54db609d8f32ad8a107853e57",
+      "size_bytes": 420
+    },
+    {
+      "path": "cnn_service\\evaluation\\per_class_metrics.json",
+      "sha256": "5185e1faae5485ee0eddb03f71a0811d9442d75d189ae017dd1f255fa2ca13f0",
+      "size_bytes": 917
+    },
+    {
+      "path": "cnn_service\\evaluation\\confidence_analysis.json",
+      "sha256": "3b79574e100c22ef2db91894ee76b97daca0e89d71f8a3eb5bcf43773ae4407c",
+      "size_bytes": 1548
+    },
+    {
+      "path": "cnn_service\\evaluation\\evaluation_summary.json",
+      "sha256": "d38fa8d4cb69d4a76551d0ce440036884cf0b2d6cadc48fd25fa705ec62a77b8",
+      "size_bytes": 9843
+    },
+    {
+      "path": "cnn_service\\evaluation\\model_identification.json",
+      "sha256": "69e865c3d74dddf74d057559200e2e45cbe0ab9d4f9faaf4b79c28efecc65faf",
+      "size_bytes": 5189
+    },
+    {
+      "path": "cnn_service\\evaluation\\duplicate_audit.json",
+      "sha256": "0bfcbd3be873d49d67d5b4d8d1de05cf97243c6da21434926607ed320f848d8d",
+      "size_bytes": 5191719
+    },
+    {
+      "path": "cnn_service\\evaluation\\near_duplicate_review\\near_duplicate_review.md",
+      "sha256": "2dd602e55e8aa7ea40e71aff0e0ca0d6d99ff6bc317efa96c0bb6d5f9f73097b",
+      "size_bytes": 10440
+    },
+    {
+      "path": "cnn_service\\evaluation\\near_duplicate_review\\train_test_pair_summary.json",
+      "sha256": "450359487c745f083e27d5c15733f31d051d1369d0ce5262e546c83f5d9f788d",
+      "size_bytes": 135624
+    },
+    {
+      "path": "cnn_service\\evaluation\\near_duplicate_review\\well_fermented_error_analysis.json",
+      "sha256": "0ac05d4cd142f41e3bf6d4413500de86ebd0e2fd37860fbf559fd3efa8dfcba0",
+      "size_bytes": 29470
+    },
+    {
+      "path": "cnn_service\\evaluation\\near_duplicate_review\\high_confidence_error_analysis.json",
+      "sha256": "b6352bdbb1ff15485e70d8c4ea8eb55269380f887a9ae6e2e48b824a7170a0c9",
+      "size_bytes": 21578
+    },
+    {
+      "path": "cnn_service\\evaluation\\near_duplicate_review\\validator_independence_review.md",
+      "sha256": "88a4b728e2ccb69803cb70e67b30aa9e444de086110ea961b6b76991ad643322",
+      "size_bytes": 4048
+    },
+    {
+      "path": "cnn_service\\evaluation\\near_duplicate_review\\evaluation_reliability_assessment.md",
+      "sha256": "97822674ed410fda705631a40369b2edd67212f4460ba5c91797c3e2ecfefaa8",
+      "size_bytes": 7206
+    },
+    {
+      "path": "cnn_service\\evaluation\\near_duplicate_review\\_validator_overlap_data.json",
+      "sha256": "eca537525e9772ce991077f928d7613fe4292405e9ed824f799b22c109a2d77d",
+      "size_bytes": 19848
+    }
+  ],
+  "counts": {
+    "review_inventory_unique_images": 100,
+    "similarity_pair_rows": 122,
+    "similarity_pairs_all_le_5": 122,
+    "closest_pairs_d_le_3": 22,
+    "class_mismatch_pairs_d_le_5": 60,
+    "same_class_pairs_d4_d5": 49,
+    "well_fermented_error_rows": 24,
+    "high_confidence_error_rows": 13,
+    "high_confidence_ge_090_rows": 5,
+    "validator_overlap_rows": 76,
+    "validator_phash_pair_rows": 46,
+    "validator_exact_source_rows": 30,
+    "contact_sheets": 13
+  },
+  "review_priority_counts": {
+    "P1": 54,
+    "P2": 36,
+    "P3": 10
+  },
+  "reason_counts": {
+    "class_mismatch_pair_d<=5": 30,
+    "closest_pair_d<=3": 19,
+    "high_confidence_ge_0.80": 8,
+    "high_confidence_ge_0.90": 5,
+    "similar_pair_d4_d5_same_class": 25,
+    "validator_exact_raw_byte_source_overlap": 30,
+    "validator_phash_d0": 30,
+    "validator_phash_d1_to_d10": 15,
+    "well_fermented_error": 24
+  },
+  "priority_definitions": {
+    "P1": "closest pair d<=3; error confidence >=0.90; validator pHash d0; exact raw-byte source overlap",
+    "P2": "class-mismatch pair d<=5; well-fermented error; error confidence >=0.80 and <0.90",
+    "P3": "same-class pair d4-d5; validator pHash d1-d10"
+  },
+  "output_files": [
+    {
+      "path": "cnn_service\\evaluation\\human_visual_review\\contact_sheets\\high_confidence_errors_sheet01.png",
+      "sha256": "6ea2693d1172c44b62a8be251ec08d5ddc09876ea48862c6a29048e6cdf5c4c7",
+      "size_bytes": 572442
+    },
+    {
+      "path": "cnn_service\\evaluation\\human_visual_review\\contact_sheets\\similarity_class_mismatch_sheet01.png",
+      "sha256": "08694bc3d9839c02f87cff4e71219b9c4dc527988e21bf6261a24355a7d5e366",
+      "size_bytes": 1223852
+    },
+    {
+      "path": "cnn_service\\evaluation\\human_visual_review\\contact_sheets\\similarity_class_mismatch_sheet02.png",
+      "sha256": "badd96433b8fbf0ee0b3403d8c76117b7f9802d2c4ff3f4a5e8d49459cb85e77",
+      "size_bytes": 1192614
+    },
+    {
+      "path": "cnn_service\\evaluation\\human_visual_review\\contact_sheets\\similarity_class_mismatch_sheet03.png",
+      "sha256": "8cdb855ad49370b3934fb4111abc29eb691b39cc750b8c904204630fa8f0f24f",
+      "size_bytes": 1159483
+    },
+    {
+      "path": "cnn_service\\evaluation\\human_visual_review\\contact_sheets\\similarity_closest_pairs_sheet01.png",
+      "sha256": "a948a411b7041b785f2c92c178793ee4028f5f3d5c5ecd74b2e3994796da5718",
+      "size_bytes": 1197075
+    },
+    {
+      "path": "cnn_service\\evaluation\\human_visual_review\\contact_sheets\\similarity_closest_pairs_sheet02.png",
+      "sha256": "8d1b34470b1856a19fb8a0b40a4f5ff199d9b9ec80ad3edc66f574df7cfc1f59",
+      "size_bytes": 120128
+    },
+    {
+      "path": "cnn_service\\evaluation\\human_visual_review\\contact_sheets\\similarity_same_class_d4_d5_sheet01.png",
+      "sha256": "c959e699f6a7897a06b83110d607fe6c16168dddcd6b147d05761255bc0f90c3",
+      "size_bytes": 1166500
+    },
+    {
+      "path": "cnn_service\\evaluation\\human_visual_review\\contact_sheets\\similarity_same_class_d4_d5_sheet02.png",
+      "sha256": "6ddcf4e13bf1343e1760d32cfbec57ea09dded9f952075524da8445ca1117cdf",
+      "size_bytes": 1123483
+    },
+    {
+      "path": "cnn_service\\evaluation\\human_visual_review\\contact_sheets\\similarity_same_class_d4_d5_sheet03.png",
+      "sha256": "8890c02a1d0ee8031419041ac1d59941e621579a57543ec3cbbe1e6f18aadc4f",
+      "size_bytes": 567544
+    },
+    {
+      "path": "cnn_service\\evaluation\\human_visual_review\\contact_sheets\\validator_exact_source_overlap_sheet01.png",
+      "sha256": "149d3409cc02cce7659dbfe2470a030e8244556edff60eea9e028822d74ab92d",
+      "size_bytes": 1100005
+    },
+    {
+      "path": "cnn_service\\evaluation\\human_visual_review\\contact_sheets\\validator_phash_pairs_sheet01.png",
+      "sha256": "1e2463d5aab7114fc93be8a4d17b6c960020325b53c2d8b0154ab07b5169cf62",
+      "size_bytes": 1170452
+    },
+    {
+      "path": "cnn_service\\evaluation\\human_visual_review\\contact_sheets\\validator_phash_pairs_sheet02.png",
+      "sha256": "463ff2ac30b6af8f0b5bd3231a705437138e0272699c7de589b39ee12c73e80a",
+      "size_bytes": 1571977
+    },
+    {
+      "path": "cnn_service\\evaluation\\human_visual_review\\contact_sheets\\well_fermented_errors_sheet01.png",
+      "sha256": "82932a26878d36d98cb77b559db8ae265dae98d8ae52be7f46726fac7fe3abc8",
+      "size_bytes": 1022833
+    },
+    {
+      "path": "cnn_service\\evaluation\\human_visual_review\\evaluation_reliability_and_limitations.md",
+      "sha256": "b31888a9073635a54fccc40514e54cc3cfbffeeed627da47a603a60be294c232",
+      "size_bytes": 4978
+    },
+    {
+      "path": "cnn_service\\evaluation\\human_visual_review\\high_confidence_error_review.csv",
+      "sha256": "1c679782c94696a73c9528afac9ac7277d6faaf8c1a658abfd857796a0410972",
+      "size_bytes": 5059
+    },
+    {
+      "path": "cnn_service\\evaluation\\human_visual_review\\human_review_checklist.md",
+      "sha256": "3189e91fb482f90e72c04acb3385392bf50fd62004bb27e87f78fa90ad364e33",
+      "size_bytes": 3833
+    },
+    {
+      "path": "cnn_service\\evaluation\\human_visual_review\\human_visual_review_plan.md",
+      "sha256": "2dafbf0f2eb14aca01b9b05b7dbd5adaa7d45a4fa415669c85fd5c9be374fdc8",
+      "size_bytes": 5728
+    },
+    {
+      "path": "cnn_service\\evaluation\\human_visual_review\\prepare_review.py",
+      "sha256": "7f73d8e9415174c8b645b8b2bb150b63bb8573186e57f7118701e12af6c73f76",
+      "size_bytes": 58617
+    },
+    {
+      "path": "cnn_service\\evaluation\\human_visual_review\\review_inventory.csv",
+      "sha256": "473ac591ea3d08bd23b84b07bc4f508f2ea7a2103a6f9be29f77a4bb2b3f1410",
+      "size_bytes": 57209
+    },
+    {
+      "path": "cnn_service\\evaluation\\human_visual_review\\similarity_pair_review.csv",
+      "sha256": "88d8a892a84ee83775cd325bab75595f433886dd03704c3f16cf7a1dd9aac33a",
+      "size_bytes": 49032
+    },
+    {
+      "path": "cnn_service\\evaluation\\human_visual_review\\validator_overlap_review.csv",
+      "sha256": "78ca4aaccadbdd045a251ba55e286778f76f0a95b1e34ae35f0e4ab233734088",
+      "size_bytes": 42048
+    },
+    {
+      "path": "cnn_service\\evaluation\\human_visual_review\\well_fermented_review.csv",
+      "sha256": "3ad5ddb56af3ead8adb239b6879ef3ab7b8aaf7dce5ca7ad1fcb0c4a8f98a629",
+      "size_bytes": 9245
+    }
+  ],
+  "contact_sheets": [
+    {
+      "path": "cnn_service\\evaluation\\human_visual_review\\contact_sheets\\similarity_closest_pairs_sheet01.png",
+      "sha256": "a948a411b7041b785f2c92c178793ee4028f5f3d5c5ecd74b2e3994796da5718"
+    },
+    {
+      "path": "cnn_service\\evaluation\\human_visual_review\\contact_sheets\\similarity_closest_pairs_sheet02.png",
+      "sha256": "8d1b34470b1856a19fb8a0b40a4f5ff199d9b9ec80ad3edc66f574df7cfc1f59"
+    },
+    {
+      "path": "cnn_service\\evaluation\\human_visual_review\\contact_sheets\\similarity_class_mismatch_sheet01.png",
+      "sha256": "08694bc3d9839c02f87cff4e71219b9c4dc527988e21bf6261a24355a7d5e366"
+    },
+    {
+      "path": "cnn_service\\evaluation\\human_visual_review\\contact_sheets\\similarity_class_mismatch_sheet02.png",
+      "sha256": "badd96433b8fbf0ee0b3403d8c76117b7f9802d2c4ff3f4a5e8d49459cb85e77"
+    },
+    {
+      "path": "cnn_service\\evaluation\\human_visual_review\\contact_sheets\\similarity_class_mismatch_sheet03.png",
+      "sha256": "8cdb855ad49370b3934fb4111abc29eb691b39cc750b8c904204630fa8f0f24f"
+    },
+    {
+      "path": "cnn_service\\evaluation\\human_visual_review\\contact_sheets\\similarity_same_class_d4_d5_sheet01.png",
+      "sha256": "c959e699f6a7897a06b83110d607fe6c16168dddcd6b147d05761255bc0f90c3"
+    },
+    {
+      "path": "cnn_service\\evaluation\\human_visual_review\\contact_sheets\\similarity_same_class_d4_d5_sheet02.png",
+      "sha256": "6ddcf4e13bf1343e1760d32cfbec57ea09dded9f952075524da8445ca1117cdf"
+    },
+    {
+      "path": "cnn_service\\evaluation\\human_visual_review\\contact_sheets\\similarity_same_class_d4_d5_sheet03.png",
+      "sha256": "8890c02a1d0ee8031419041ac1d59941e621579a57543ec3cbbe1e6f18aadc4f"
+    },
+    {
+      "path": "cnn_service\\evaluation\\human_visual_review\\contact_sheets\\well_fermented_errors_sheet01.png",
+      "sha256": "82932a26878d36d98cb77b559db8ae265dae98d8ae52be7f46726fac7fe3abc8"
+    },
+    {
+      "path": "cnn_service\\evaluation\\human_visual_review\\contact_sheets\\high_confidence_errors_sheet01.png",
+      "sha256": "6ea2693d1172c44b62a8be251ec08d5ddc09876ea48862c6a29048e6cdf5c4c7"
+    },
+    {
+      "path": "cnn_service\\evaluation\\human_visual_review\\contact_sheets\\validator_phash_pairs_sheet01.png",
+      "sha256": "1e2463d5aab7114fc93be8a4d17b6c960020325b53c2d8b0154ab07b5169cf62"
+    },
+    {
+      "path": "cnn_service\\evaluation\\human_visual_review\\contact_sheets\\validator_phash_pairs_sheet02.png",
+      "sha256": "463ff2ac30b6af8f0b5bd3231a705437138e0272699c7de589b39ee12c73e80a"
+    },
+    {
+      "path": "cnn_service\\evaluation\\human_visual_review\\contact_sheets\\validator_exact_source_overlap_sheet01.png",
+      "sha256": "149d3409cc02cce7659dbfe2470a030e8244556edff60eea9e028822d74ab92d"
+    }
+  ],
+  "category_files": {
+    "review_inventory.csv": "Deduplicated image-level inventory with all reasons.",
+    "similarity_pair_review.csv": "All train-test pHash pairs at distance <=5 with pair IDs and evidence.",
+    "well_fermented_review.csv": "Well-fermented false negatives and false positives.",
+    "high_confidence_error_review.csv": "Incorrect predictions at confidence >=0.80, with >=0.90 marked.",
+    "validator_overlap_review.csv": "Validator pHash candidates and exact raw-byte source overlap evidence."
+  },
+  "limitations": [
+    "Visual inspection unavailable during preparation.",
+    "pHash distance alone cannot establish leakage, shared origin, or label correctness.",
+    "Confidence is uncalibrated softmax output, not a calibrated probability.",
+    "Folder-derived labels are not independently expert-verified.",
+    "No samples were excluded and no headline metric was recalculated."
+  ]
+}

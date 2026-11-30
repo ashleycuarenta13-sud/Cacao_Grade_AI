@@ -34,13 +34,9 @@ import psycopg2
 
 #
 
-# `DATABASE_URL` is the one this module needs. The values below are the local
-
-# coursework defaults, so a checkout with no `.env` at all still runs, while a
-
-# deployed instance only has to supply the one variable.
-
-DEFAULT_DATABASE_URL = "postgresql://postgres:admin123@localhost:5432/cacao_gradeai"
+# `DATABASE_URL` is the one this module needs. It must be supplied by the
+# gitignored `.env` or by the deployment environment; there is no embedded
+# credential-bearing fallback.
 
 
 
@@ -91,14 +87,16 @@ def _split_database_url(url: str) -> dict:
 def _database_config() -> dict:
 
     url = (
-
         os.getenv("CACAO_DATABASE_URL")
-
         or os.getenv("DATABASE_URL")
+        or ""
+    ).strip()
 
-        or DEFAULT_DATABASE_URL
-
-    )
+    if not url or "://" not in url:
+        raise RuntimeError(
+            "Database configuration is missing. Set DATABASE_URL "
+            "(or CACAO_DATABASE_URL) in the environment or in a gitignored .env file."
+        )
 
 
 
@@ -587,6 +585,36 @@ def init_db():
 
     """)
 
+    # Ensure classification_records.user_id FK exists (verified audit fix).
+    cursor.execute("""
+        DO $$
+        DECLARE
+            orphan_count INTEGER;
+        BEGIN
+            IF NOT EXISTS (
+                SELECT 1 FROM pg_constraint
+                WHERE conname = 'classification_records_user_id_fkey'
+            ) THEN
+                SELECT COUNT(*)
+                INTO orphan_count
+                FROM classification_records c
+                WHERE c.user_id IS NOT NULL
+                  AND NOT EXISTS (
+                      SELECT 1 FROM users u WHERE u.id = c.user_id
+                  );
+                IF orphan_count > 0 THEN
+                    RAISE EXCEPTION
+                        'Cannot add classification_records_user_id_fkey: % orphaned user_id row(s) found. Resolve manually; do not auto-delete.',
+                        orphan_count;
+                END IF;
+
+                ALTER TABLE classification_records
+                    ADD CONSTRAINT classification_records_user_id_fkey
+                    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL;
+            END IF;
+        END $$;
+    """)
+
 
 
     cursor.execute(
@@ -605,6 +633,20 @@ def init_db():
 
         "CREATE INDEX IF NOT EXISTS idx_batches_farmer ON batches (farmer_id)"
 
+    )
+
+    cursor.execute(
+
+        "CREATE INDEX IF NOT EXISTS idx_users_role_id ON users (role_id)"
+
+    )
+
+    cursor.execute(
+        """
+        CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub_unique
+        ON users (google_sub)
+        WHERE google_sub IS NOT NULL
+        """
     )
 
         # Temporary AI analysis drafts.
@@ -712,64 +754,6 @@ def init_db():
     cursor.execute("""
         CREATE INDEX IF NOT EXISTS idx_activity_logs_user
         ON activity_logs (user_id)
-    """)
-
-    # ---------------------------------------------------------
-    # Account requests - admin approval workflow
-    # ---------------------------------------------------------
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS account_requests (
-            id SERIAL PRIMARY KEY,
-            full_name TEXT NOT NULL,
-            email TEXT NOT NULL,
-            contact TEXT DEFAULT '',
-            address TEXT DEFAULT '',
-            requested_role TEXT NOT NULL DEFAULT 'farmer'
-                CHECK (requested_role IN (
-                    'farmer', 'staff', 'buyer', 'extension_worker'
-                )),
-            farm_name TEXT DEFAULT '',
-            farm_location TEXT DEFAULT '',
-            years_experience INTEGER
-                CHECK (years_experience IS NULL OR years_experience >= 0),
-            organization_name TEXT NOT NULL DEFAULT '',
-            position_title TEXT NOT NULL DEFAULT '',
-            request_reason TEXT NOT NULL DEFAULT '',
-            supporting_document_path TEXT NOT NULL DEFAULT '',
-            supporting_document_name TEXT NOT NULL DEFAULT '',
-            status TEXT NOT NULL DEFAULT 'pending'
-                CHECK (status IN ('pending', 'approved', 'rejected')),
-            rejection_reason TEXT DEFAULT '',
-            invitation_token_hash TEXT UNIQUE,
-            invitation_expires_at TIMESTAMP,
-            completed_at TIMESTAMP,
-            reviewed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
-            submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            reviewed_at TIMESTAMP
-        )
-    """)
-
-    # Add verification fields to databases created by earlier versions.
-    cursor.execute("ALTER TABLE account_requests ADD COLUMN IF NOT EXISTS organization_name TEXT NOT NULL DEFAULT ''")
-    cursor.execute("ALTER TABLE account_requests ADD COLUMN IF NOT EXISTS position_title TEXT NOT NULL DEFAULT ''")
-    cursor.execute("ALTER TABLE account_requests ADD COLUMN IF NOT EXISTS request_reason TEXT NOT NULL DEFAULT ''")
-    cursor.execute("ALTER TABLE account_requests ADD COLUMN IF NOT EXISTS supporting_document_path TEXT NOT NULL DEFAULT ''")
-    cursor.execute("ALTER TABLE account_requests ADD COLUMN IF NOT EXISTS supporting_document_name TEXT NOT NULL DEFAULT ''")
-
-    cursor.execute("""
-        CREATE INDEX IF NOT EXISTS idx_account_requests_status
-        ON account_requests (status, submitted_at DESC)
-    """)
-
-    cursor.execute("""
-        CREATE INDEX IF NOT EXISTS idx_account_requests_email
-        ON account_requests (LOWER(email))
-    """)
-
-    cursor.execute("""
-        CREATE UNIQUE INDEX IF NOT EXISTS idx_account_requests_pending_email
-        ON account_requests (LOWER(email))
-        WHERE status = 'pending'
     """)
 
     conn.commit()
@@ -2268,217 +2252,6 @@ def get_all_activity_logs(limit=200):
         conn.close()
 
 
-
-
-
-def _account_request_to_dict(row):
-    """Convert an account_requests row into an API-friendly dictionary."""
-    if not row:
-        return None
-
-    return {
-        "id": row[0],
-        "full_name": row[1],
-        "email": row[2],
-        "contact": row[3] or "",
-        "address": row[4] or "",
-        "requested_role": row[5],
-        "farm_name": row[6] or "",
-        "farm_location": row[7] or "",
-        "years_experience": row[8],
-        "status": row[9],
-        "rejection_reason": row[10] or "",
-        "invitation_expires_at": row[11].isoformat() if row[11] else None,
-        "completed_at": row[12].isoformat() if row[12] else None,
-        "reviewed_by": row[13],
-        "submitted_at": row[14].isoformat() if row[14] else None,
-        "reviewed_at": row[15].isoformat() if row[15] else None,
-        "organization_name": row[16] or "",
-        "position_title": row[17] or "",
-        "request_reason": row[18] or "",
-        "supporting_document_path": row[19] or "",
-        "supporting_document_name": row[20] or "",
-    }
-
-
-_ACCOUNT_REQUEST_COLUMNS = """
-    id, full_name, email, contact, address, requested_role,
-    farm_name, farm_location, years_experience, status,
-    rejection_reason, invitation_expires_at, completed_at,
-    reviewed_by, submitted_at, reviewed_at,
-    organization_name, position_title, request_reason,
-    supporting_document_path, supporting_document_name
-"""
-
-
-def create_account_request(
-    full_name: str,
-    email: str,
-    contact: str,
-    address: str,
-    requested_role: str,
-    organization_name: str,
-    position_title: str,
-    request_reason: str,
-    supporting_document_path: str,
-    supporting_document_name: str,
-) -> dict:
-    """Create a pending non-farmer account request with verification details."""
-    allowed_roles = {"staff", "buyer", "extension_worker"}
-    role = (requested_role or "").strip().lower()
-    normalized_email = (email or "").strip().lower()
-    normalized_name = (full_name or "").strip()
-
-    required = {
-        "Full name": normalized_name,
-        "Email": normalized_email,
-        "Contact number": (contact or "").strip(),
-        "Address": (address or "").strip(),
-        "Organization / agency": (organization_name or "").strip(),
-        "Position / designation": (position_title or "").strip(),
-        "Reason for requesting an account": (request_reason or "").strip(),
-        "Supporting document path": (supporting_document_path or "").strip(),
-        "Supporting document filename": (supporting_document_name or "").strip(),
-    }
-    missing = [label for label, value in required.items() if not value]
-    if missing:
-        raise ValueError("Missing required fields: " + ", ".join(missing) + ".")
-    if role not in allowed_roles:
-        raise ValueError("Invalid requested account role.")
-
-    conn = get_connection()
-    cursor = conn.cursor()
-    try:
-        cursor.execute(
-            f"""
-            INSERT INTO account_requests (
-                full_name, email, contact, address, requested_role,
-                organization_name, position_title, request_reason,
-                supporting_document_path, supporting_document_name
-            )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-            RETURNING {_ACCOUNT_REQUEST_COLUMNS}
-            """,
-            (
-                normalized_name,
-                normalized_email,
-                contact.strip(),
-                address.strip(),
-                role,
-                organization_name.strip(),
-                position_title.strip(),
-                request_reason.strip(),
-                supporting_document_path.strip(),
-                supporting_document_name.strip(),
-            ),
-        )
-        row = cursor.fetchone()
-        conn.commit()
-        return _account_request_to_dict(row)
-    except Exception as exc:
-        conn.rollback()
-        if "idx_account_requests_pending_email" in str(exc) or getattr(exc, "pgcode", None) == "23505":
-            raise ValueError("A pending request already exists for this email.") from None
-        raise
-    finally:
-        cursor.close()
-        conn.close()
-
-
-def list_account_requests(status: str | None = None) -> list[dict]:
-    """List account requests, optionally filtered by pending/approved/rejected."""
-    allowed_statuses = {"pending", "approved", "rejected"}
-    normalized_status = (status or "").strip().lower()
-    if normalized_status and normalized_status not in allowed_statuses:
-        raise ValueError("Invalid account request status.")
-
-    conn = get_connection()
-    cursor = conn.cursor()
-    try:
-        if normalized_status:
-            cursor.execute(
-                f"""SELECT {_ACCOUNT_REQUEST_COLUMNS}
-                    FROM account_requests
-                    WHERE status = %s
-                    ORDER BY submitted_at DESC, id DESC""",
-                (normalized_status,),
-            )
-        else:
-            cursor.execute(
-                f"""SELECT {_ACCOUNT_REQUEST_COLUMNS}
-                    FROM account_requests
-                    ORDER BY submitted_at DESC, id DESC"""
-            )
-        return [_account_request_to_dict(row) for row in cursor.fetchall()]
-    finally:
-        cursor.close()
-        conn.close()
-
-
-def get_account_request(request_id: int) -> dict | None:
-    """Get one account request by its database ID."""
-    conn = get_connection()
-    cursor = conn.cursor()
-    try:
-        cursor.execute(
-            f"SELECT {_ACCOUNT_REQUEST_COLUMNS} FROM account_requests WHERE id = %s",
-            (request_id,),
-        )
-        return _account_request_to_dict(cursor.fetchone())
-    finally:
-        cursor.close()
-        conn.close()
-
-
-def review_account_request(
-    request_id: int,
-    reviewed_by: int,
-    status: str,
-    rejection_reason: str = "",
-    invitation_token_hash: str | None = None,
-    invitation_expires_at=None,
-) -> dict | None:
-    """Review a pending request and optionally attach a hashed invite token."""
-    normalized_status = (status or "").strip().lower()
-    if normalized_status not in {"approved", "rejected"}:
-        raise ValueError("Review status must be approved or rejected.")
-
-    if normalized_status == "approved" and (not invitation_token_hash or not invitation_expires_at):
-        raise ValueError("An approved request requires an invitation token hash and expiry.")
-
-    conn = get_connection()
-    cursor = conn.cursor()
-    try:
-        cursor.execute(
-            f"""
-            UPDATE account_requests
-            SET status = %s,
-                rejection_reason = %s,
-                invitation_token_hash = %s,
-                invitation_expires_at = %s,
-                reviewed_by = %s,
-                reviewed_at = CURRENT_TIMESTAMP
-            WHERE id = %s AND status = 'pending'
-            RETURNING {_ACCOUNT_REQUEST_COLUMNS}
-            """,
-            (
-                normalized_status,
-                (rejection_reason or "").strip(),
-                invitation_token_hash if normalized_status == "approved" else None,
-                invitation_expires_at if normalized_status == "approved" else None,
-                reviewed_by,
-                request_id,
-            ),
-        )
-        row = cursor.fetchone()
-        conn.commit()
-        return _account_request_to_dict(row)
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        cursor.close()
-        conn.close()
 
 
 

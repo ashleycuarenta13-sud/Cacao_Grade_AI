@@ -9,6 +9,7 @@ uvicorn==0.54.0
 httpx==0.28.1
 pydantic==2.14.1
 python-multipart==0.0.32
+pillow==12.3.0
 psycopg2-binary==2.9.13
 
 # Activity 3, Part A - "JWT-based authentication issued at login".
@@ -18,3 +19,7 @@ pyjwt==2.15.1
 cryptography==50.0.2
 
 google-auth[requests]==2.62.2
+
+# Official Groq SDK for backend-only AI Quality Notes and recommendations.
+# The key is read from GROQ_API_KEY; it is never sent to Flutter.
+groq==1.7.0

@@ -1,0 +1,30 @@
+{
+  "production_classifier": {
+    "preprocess": "PIL RGB, resize((224,224)) using PIL default resampling, /255, NHWC float32",
+    "postprocess": "softmax over 4 raw logits, argmax, confidence=max softmax value rounded to 4 decimals"
+  },
+  "existing_evaluate_model_py": {
+    "model_path": "model/cacao_model_v3_candidate.onnx",
+    "active_model_used": false,
+    "preprocess": "PIL RGB, resize((224,224)) default, /255, NHWC float32",
+    "postprocess": "argmax of raw logits; reports raw logit as 'confidence'",
+    "writes_to_existing_file": "cnn_service/misclassified_images.txt",
+    "assessment": "Not suitable as-is for evaluating the deployed model or interpreting confidence."
+  },
+  "validator": {
+    "preprocess": "PIL RGB, resize((224,224)) default, /255, ImageNet normalize, HWC->CHW, NCHW float32",
+    "postprocess": "softmax over 2 logits; valid = argmax == valid_cut_test",
+    "integrated_before_classifier_in_api": true
+  },
+  "training_preprocessing_note": {
+    "classifier": "train.py uses torchvision transforms.Resize((224,224)) (bilinear for PIL) and normalization inside the exported ONNX graph.",
+    "validator": "train_validator.py uses torchvision bilinear resize plus external ImageNet normalization; runtime mirrors normalization but uses PIL default resize."
+  },
+  "bilinear_resize_diagnostic": {
+    "images_checked": 267,
+    "prediction_changes": 0,
+    "examples": [],
+    "interpretation": "Diagnostic only; production behavior was not changed."
+  },
+  "direct_onnx_vs_classifier": "See primary evaluation auxiliary.consistency."
+}

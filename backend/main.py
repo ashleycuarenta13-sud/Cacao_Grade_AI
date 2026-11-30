@@ -1,10 +1,8 @@
+import io
 import os
 import re
 import uuid
-import json
-import asyncio
 from datetime import datetime, timezone
-import base64
 import logging
 import threading
 import time
@@ -15,8 +13,8 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from datetime import datetime
 from pathlib import Path
 from envfile import load_env
-from io import BytesIO
-from PIL import Image, ImageOps
+
+import ai_service
 
 
 
@@ -35,7 +33,7 @@ from fastapi import BackgroundTasks, FastAPI, File, Form, Header, HTTPException,
 
 from fastapi.middleware.cors import CORSMiddleware
 
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from pydantic import BaseModel, Field
 
@@ -49,6 +47,7 @@ except ImportError:
     ResetEmail = str
 
 import httpx
+from PIL import Image, UnidentifiedImageError
 
 
 
@@ -207,18 +206,43 @@ app = FastAPI(
 
 
 
+def _cors_config() -> dict:
+    """Trusted browser origins for CORS.
+
+    Configure CACAO_CORS_ORIGINS as comma-separated origins, for example:
+    CACAO_CORS_ORIGINS=https://app.example.com,https://admin.example.com
+    Optional CACAO_CORS_ORIGIN_REGEX can allow a trusted origin pattern.
+    When unset, local development localhost/127.0.0.1 origins are allowed.
+    """
+    raw = os.getenv("CACAO_CORS_ORIGINS", "").strip()
+    origin_regex = os.getenv("CACAO_CORS_ORIGIN_REGEX", "").strip() or None
+    if raw:
+        origins = [o.strip() for o in raw.split(",") if o.strip()]
+        allow_credentials = "*" not in origins and bool(origins)
+        return {
+            "allow_origins": origins,
+            "allow_origin_regex": origin_regex,
+            "allow_credentials": allow_credentials,
+        }
+    # Default: allow local dev origins only. Mobile/native clients are not
+    # subject to browser CORS; this protects browser-based access.
+    return {
+        "allow_origins": [],
+        "allow_origin_regex": origin_regex
+        or r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
+        "allow_credentials": True,
+    }
+
+
+_CORS_CONFIG = _cors_config()
+
 app.add_middleware(
-
     CORSMiddleware,
-
-    allow_origins=["*"],
-
-    allow_credentials=True,
-
-    allow_methods=["*"],
-
-    allow_headers=["*"],
-
+    allow_origins=_CORS_CONFIG["allow_origins"],
+    allow_origin_regex=_CORS_CONFIG["allow_origin_regex"],
+    allow_credentials=_CORS_CONFIG["allow_credentials"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Accept", "Origin", "X-Requested-With"],
 )
 
 
@@ -295,17 +319,7 @@ def _cnn_verify():
 
 
 
-MAX_PROFILE_PICTURE_BYTES = 5 * 1024 * 1024
-
-ALLOWED_PROFILE_PICTURE_TYPES = {
-
-    "image/jpeg",
-
-    "image/jpg",
-
-    "image/png"
-
-}
+# Profile picture constraints are defined once near upload constants above.
 
 
 
@@ -496,34 +510,76 @@ def _normalise_class(label) -> str:
 
 
 def _safe_suffix(filename: str, content_type: str = "") -> str:
-
     """Extension for the stored photo, decided by what the file actually is."""
-
     by_type = {
-
         "image/png": ".png",
-
         "image/jpeg": ".jpg",
-
         "image/jpg": ".jpg",
-
     }
-
-
-
     suffix = by_type.get(content_type, "")
-
-
-
     if suffix:
-
         return suffix
-
-
-
     suffix = Path(filename or "").suffix.lower()
-
     return suffix if suffix in {".jpg", ".jpeg", ".png"} else ".jpg"
+
+
+def _detect_image_type(image_bytes: bytes) -> str | None:
+    """Return canonical image type from magic bytes, or None if unsupported."""
+    if image_bytes.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if image_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    return None
+
+
+def _validate_uploaded_image(image_bytes: bytes, content_type: str | None) -> str:
+    """Validate actual upload content and return a safe file suffix.
+
+    Validation is based on file content (magic bytes), not filename alone.
+    The declared content type, when present, must match the detected type.
+    """
+    detected = _detect_image_type(image_bytes)
+    if detected not in ALLOWED_IMAGE_TYPES:
+        raise HTTPException(
+            status_code=422,
+            detail="Only valid JPG and PNG images are allowed.",
+        )
+
+    declared = (content_type or "").split(";")[0].strip().lower()
+    if declared and declared not in ALLOWED_IMAGE_TYPES:
+        raise HTTPException(
+            status_code=422,
+            detail="Only JPG and PNG images are allowed.",
+        )
+    if declared and declared not in {detected, "image/jpg" if detected == "image/jpeg" else detected}:
+        raise HTTPException(
+            status_code=422,
+            detail="Uploaded file content does not match the declared image type.",
+        )
+
+    try:
+        with Image.open(io.BytesIO(image_bytes)) as img:
+            img.verify()
+    except Exception:
+        raise HTTPException(
+            status_code=422,
+            detail="The uploaded image is malformed or unreadable.",
+        ) from None
+
+    return ".png" if detected == "image/png" else ".jpg"
+
+
+def _cleanup_upload(path: Path) -> None:
+    """Best-effort cleanup for files written inside UPLOAD_DIR."""
+    try:
+        resolved = path.resolve()
+        upload_root = UPLOAD_DIR.resolve()
+        if upload_root not in resolved.parents and resolved != upload_root:
+            return
+        if resolved.is_file():
+            resolved.unlink()
+    except Exception:
+        logger.warning("Failed to clean up upload: %s", path, exc_info=True)
 
 
 
@@ -588,414 +644,109 @@ def startup_event():
 
 
 @app.get("/api/health")
-
 def health_check():
-
+    db_ok = False
     try:
-
-        from database import get_connection
-
-
-
         conn = get_connection()
-
         conn.close()
-
-        database_connected = True
-
+        db_ok = True
     except Exception:
+        logger.exception("Health check database probe failed")
 
-        database_connected = False
-
-
-
-    return {
-
-        "status": "success" if database_connected else "error",
-
+    payload = {
+        "status": "success" if db_ok else "error",
         "backend": "running",
-
-        "database": "connected" if database_connected else "disconnected",
-
-        "cnn_service": CNN_SERVICE_URL
-
+        "database": "connected" if db_ok else "disconnected",
     }
-
-
-
+    return JSONResponse(status_code=200 if db_ok else 503, content=payload)
 
 
 @app.get("/health")
-
 def simple_health_check():
-
     return {"status": "ok"}
 
 
-
 @app.get("/api/database-test")
-
 def database_test():
-
-    return {
-
-        "status": "success",
-
-        "message": "Backend is connected to PostgreSQL!"
-
-    }
-
-
-
- # Local AI configuration. Ollama runs separately from the CNN service.*
-
-AI_PROVIDER = os.getenv("CACAO_AI_PROVIDER", "ollama").strip().lower()
-
-AI_MODEL = os.getenv("CACAO_AI_MODEL", "qwen2.5vl:3b")
-
-OLLAMA_BASE_URL = os.getenv(
-
-    "OLLAMA_BASE_URL", "http://127.0.0.1:11434"
-
-).rstrip("/")
-
-OLLAMA_GENERATE_URL = f"{OLLAMA_BASE_URL}/api/generate"
-OLLAMA_SEMAPHORE = asyncio.Semaphore(1)
+    """Basic DB connectivity check. Does not expose credentials."""
+    try:
+        conn = get_connection()
+        cur = conn.cursor()
+        cur.execute("SELECT 1")
+        cur.fetchone()
+        cur.close()
+        conn.close()
+        return {"status": "success", "database": "connected"}
+    except Exception:
+        logger.exception("Database test failed")
+        return JSONResponse(
+            status_code=503,
+            content={"status": "error", "database": "disconnected"},
+        )
 
 
 
+# Groq is used only for text guidance. The CNN remains the authoritative
+# fermentation classifier.
+GROQ_MODEL = ai_service.MODEL
+
+# AI draft lifecycle states exposed to Flutter. A newly created draft still
+# carries the CNN engine ("cnn"/"heuristic"), so it remains pending until the
+# background task atomically writes final notes, recommendation, and engine.
+DRAFT_AI_PENDING = "pending"
+DRAFT_AI_SUCCESS = "success"
+DRAFT_AI_FALLBACK = "fallback"
+
+
+def draft_ai_status(draft: dict) -> str:
+    """Return the terminal AI state for a draft, or pending if unfinished."""
+    notes = str(draft.get("quality_notes") or "").strip()
+    recommendation = str(draft.get("recommendation") or "").strip()
+    if not notes or not recommendation:
+        return DRAFT_AI_PENDING
+
+    engine = draft.get("engine")
+    if engine == ai_service.MODEL:
+        return DRAFT_AI_SUCCESS
+    if engine == ai_service.FALLBACK_ENGINE:
+        return DRAFT_AI_FALLBACK
+    return DRAFT_AI_PENDING
 
 
 async def ai_cacao_analysis(
-
     image_bytes: bytes,
-
     content_type: str,
-
     stage: str,
-
     confidence: float,
-
+    batch_name: str = "",
 ) -> dict:
+    """Generate structured farmer-facing guidance from CNN metadata.
 
+    image_bytes and content_type are kept for signature compatibility; Groq
+    receives only the CNN classification and validated reference guidance.
     """
 
-    Analyze the actual cacao cut-test photo using Ollama Vision AI.
-
-
-
-    CNN remains the authoritative fermentation classifier.
-
-    Vision AI provides visual observations and stage-aligned advice.
-
-    """
-
-
-
-    stage = _normalise_class(stage)
-
-    confidence = float(confidence)
-
-
-
-    fallback_notes = QUALITY_NOTES.get(
-
-        stage,
-
-        "Visual quality observations are unavailable."
-
-    )
-
-
-
-    fallback_recommendation = RECOMMENDATIONS.get(
-
-        stage,
-
-        "Please review the cacao fermentation result."
-
-    )
-
-
-
-    if confidence < LOW_CONFIDENCE_THRESHOLD:
-
-        fallback_recommendation += LOW_CONFIDENCE_NOTE
-
-
-
-    if AI_PROVIDER != "ollama":
-
-        return {
-
-            "quality_notes": fallback_notes,
-
-            "recommendation": fallback_recommendation,
-
-            "ai_engine": "rule_based_fallback",
-
-        }
-
-
-
-    if content_type not in {"image/jpeg", "image/jpg", "image/png"}:
-
-        return {
-
-            "quality_notes": fallback_notes,
-
-            "recommendation": fallback_recommendation,
-
-            "ai_engine": "rule_based_fallback",
-
-        }
-
-
-
-    if not image_bytes:
-
-        return {
-
-            "quality_notes": fallback_notes,
-
-            "recommendation": fallback_recommendation,
-
-            "ai_engine": "rule_based_fallback",
-
-        }
-
-    # Optimize a separate image copy for Ollama Vision.
-    # The original image_bytes remains unchanged for CNN processing.
+    normalized_stage = _normalise_class(stage)
     try:
-        with Image.open(BytesIO(image_bytes)) as original:
-            optimized = ImageOps.exif_transpose(original)
-            optimized = optimized.convert("RGB")
-
-            optimized.thumbnail((1024, 1024))
-
-            buffer = BytesIO()
-            optimized.save(
-                buffer,
-                format="JPEG",
-                quality=85,
-                optimize=True,
-            )
-
-            ollama_image_bytes = buffer.getvalue()
-
-        image_base64 = base64.b64encode(
-            ollama_image_bytes
-        ).decode("utf-8")
-
-    except Exception as exc:
-        logger.warning(
-            "Image optimization failed; using original image for Ollama: %s",
-            exc,
-        )
-        image_base64 = base64.b64encode(
-            image_bytes
-        ).decode("utf-8")
-
-    stage_display = stage.replace("_", " ").title()
-
-    prompt = f"""
-    You are a cacao cut-test visual analysis assistant.
-
-    Analyze the actual uploaded photograph of cut-open cacao beans.
-
-    CNN PREDICTION:
-    Fermentation stage: {stage_display}
-    CNN confidence: {confidence * 100:.1f}%
-
-    YOUR TASK:
-    Generate specific visual quality notes and practical recommendations
-    based on the actual photograph and the CNN prediction.
-
-    VISUAL ANALYSIS RULES:
-    1. Examine the visible cut surfaces of the beans in the image.
-    2. Identify visible colors, color variation, patterns, uniformity,
-    and observable visual defects when possible.
-    3. Mention specific visual observations instead of generic statements.
-    4. Do not invent visual characteristics that are not visible.
-    5. Do not assume the entire batch is represented by the photograph.
-    6. Do not infer smell, taste, moisture, or laboratory results.
-    7. If the image quality is poor, explain the limitation honestly.
-    8. The CNN prediction is authoritative. Do not change the predicted class.
-
-    QUALITY NOTES REQUIREMENTS:
-    - Write 2 to 4 sentences.
-    - Describe observations specific to the uploaded image.
-    - Avoid repeating the predicted class as the entire explanation.
-    - Explain the visible appearance and variation of the sample.
-    - Do not reuse generic notes if more specific visual observations
-    can be identified.
-
-    RECOMMENDATION REQUIREMENTS:
-    - Write 2 to 3 practical sentences.
-    - Give advice specifically related to the predicted stage.
-    - Avoid simply restating the quality notes.
-    - Provide practical post-harvest or fermentation guidance.
-    - Avoid repeating the same sentence patterns for every class.
-    - Do not make unsupported claims.
-
-    STAGE GUIDANCE:
-
-    Unfermented:
-    Discuss the visual appearance consistent with incomplete fermentation.
-    Recommend reviewing the fermentation process and reassessing the
-    beans before proceeding with further post-harvest processing.
-
-    Partially Fermented:
-    Discuss visible variation or characteristics consistent with
-    incomplete or uneven fermentation, only when supported by the image.
-    Recommend reviewing fermentation consistency and reassessing the batch.
-
-    Well Fermented:
-    Discuss visible characteristics consistent with the predicted stage,
-    only when observable.
-    Recommend maintaining consistent fermentation practices and proper
-    post-harvest handling.
-
-    Over Fermented:
-    Discuss visible characteristics consistent with excessive fermentation,
-    only when observable.
-    Recommend reviewing fermentation duration, process consistency,
-    and post-harvest handling.
-
-    CONFIDENCE:
-    If CNN confidence is below 60 percent, explicitly recommend verifying
-    the result using another clear cut-test photograph.
-
-    LANGUAGE:
-    Use clear, simple, practical English suitable for cacao farmers
-    in the Philippines.
-
-    OUTPUT:
-    Return ONLY valid JSON.
-
-    {{
-    "quality_notes": "Specific visual observations from the photograph.",
-    "recommendation": "Practical advice based on the observations and CNN prediction."
-    }}
-    """
-
-
-    try:
-        async with OLLAMA_SEMAPHORE:
-            async with httpx.AsyncClient(timeout=300.0) as client:
-                response = await client.post(
-                    OLLAMA_GENERATE_URL,
-                    json={
-                        "model": AI_MODEL,
-                        "prompt": prompt,
-                        "images": [image_base64],
-                        "stream": False,
-                        "format": "json",
-                        "options": {
-                            "temperature": 0.4,
-                            "top_p": 0.9,
-                            "repeat_penalty": 1.15,
-                            "num_predict": 250,
-                        },
-                    },
-                )
-
-                response.raise_for_status()
-
-        payload = response.json()
-
-        response_text = str(payload.get("response", "")).strip()
-
-
-
-        if response_text.startswith("```"):
-
-            response_text = re.sub(
-
-                r"^```(?:json)?\s*|\s*```$",
-
-                "",
-
-                response_text,
-
-                flags=re.IGNORECASE,
-
-            ).strip()
-
-
-
-        result = json.loads(response_text)
-
-
-
-        quality_notes = result.get("quality_notes")
-
-        recommendation = result.get("recommendation")
-
-
-
-        if not isinstance(quality_notes, str) or not quality_notes.strip():
-
-            raise ValueError("Vision AI returned empty quality notes.")
-
-
-
-        if not isinstance(recommendation, str) or not recommendation.strip():
-
-            raise ValueError("Vision AI returned an empty recommendation.")
-
-
-
-        recommendation = recommendation.strip()
-
-
-
-        if confidence < LOW_CONFIDENCE_THRESHOLD:
-
-            if "confidence" not in recommendation.lower():
-
-                recommendation += " " + LOW_CONFIDENCE_NOTE.strip()
-
-
-
-        return {
-
-            "quality_notes": quality_notes.strip(),
-
-            "recommendation": recommendation,
-
-            "ai_engine": AI_MODEL,
-
-        }
-
-
-
-    except Exception as exc:
-
-        print(
-
-            f"Vision AI analysis failed; "
-
-            f"Error Type: {type(exc).__name__}; "
-
-            f"Details: {exc!r}"
-
-        )
-
-
-
-        return {
-
-            "quality_notes": fallback_notes,
-
-            "recommendation": fallback_recommendation,
-
-            "ai_engine": "rule_based_fallback",
-
-        }
-
-
-
+        confidence_value = float(confidence)
+    except (TypeError, ValueError):
+        confidence_value = 0.0
+
+    return await ai_service.generate_quality_analysis(
+        stage=normalized_stage,
+        confidence=confidence_value,
+        reference_quality_notes=QUALITY_NOTES.get(
+            normalized_stage,
+            "Visual quality observations are unavailable.",
+        ),
+        reference_recommendation=RECOMMENDATIONS.get(
+            normalized_stage,
+            "Please review the cacao fermentation result.",
+        ),
+        low_confidence_threshold=LOW_CONFIDENCE_THRESHOLD,
+        low_confidence_note=LOW_CONFIDENCE_NOTE,
+        batch_name=batch_name,
+    )
 
 
 async def ai_recommendation(
@@ -1039,27 +790,29 @@ async def generate_draft_ai_notes(
     content_type: str,
     stage: str,
     confidence: float,
+    batch_name: str = "",
 ):
-    """Generate Ollama notes asynchronously and update an active draft."""
+    """Generate Groq notes asynchronously and update an active draft."""
 
     logger.info("Background AI started for draft %s", draft_id)
 
     try:
         result = await ai_cacao_analysis(
-            image_bytes,
-            content_type,
-            stage,
-            confidence,
+            image_bytes=image_bytes,
+            content_type=content_type,
+            stage=stage,
+            confidence=confidence,
+            batch_name=batch_name,
         )
 
-        logger.info("Ollama generation completed for draft %s", draft_id)
+        logger.info("Groq generation completed for draft %s", draft_id)
 
         updated = update_analysis_draft_ai_result(
             draft_id=draft_id,
             user_id=user_id,
             quality_notes=result["quality_notes"],
             recommendation=result["recommendation"],
-            engine=result.get("ai_engine", AI_MODEL),
+            engine=result.get("ai_engine", GROQ_MODEL),
         )
 
         if updated:
@@ -1119,295 +872,162 @@ file: UploadFile = File(...),
 
 
 
-     # Validate uploaded image*
-
-    if file.content_type not in ALLOWED_IMAGE_TYPES:
-
+    # Validate uploaded image (content-based, not filename-only)
+    declared_content_type = (file.content_type or "").split(";")[0].strip().lower()
+    if declared_content_type and declared_content_type not in ALLOWED_IMAGE_TYPES:
         raise HTTPException(
-
             status_code=422,
-
-            detail="Only JPG and PNG images are allowed."
-
+            detail="Only JPG and PNG images are allowed.",
         )
-
-
 
     image_bytes = await file.read()
 
-
-
     if not image_bytes:
-
         raise HTTPException(
-
             status_code=422,
-
-            detail="The uploaded image is empty."
-
+            detail="The uploaded image is empty.",
         )
-
-
 
     if len(image_bytes) > MAX_IMAGE_BYTES:
-
         raise HTTPException(
-
             status_code=422,
-
-            detail="Image size must not exceed 10MB."
-
+            detail="Image size must not exceed 10MB.",
         )
 
+    safe_suffix = _validate_uploaded_image(image_bytes, file.content_type)
 
-
-     # Store image*
-
+    # Store image only after validation. Clean up if downstream processing fails
+    # before a draft/record is persisted.
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-
-
-
-    filename = (
-
-        f"{uuid.uuid4().hex}"
-
-        f"{_safe_suffix(file.filename, file.content_type)}"
-
-    )
-
-
-
-    (UPLOAD_DIR / filename).write_bytes(image_bytes)
-
+    filename = f"{uuid.uuid4().hex}{safe_suffix}"
+    stored_path = UPLOAD_DIR / filename
+    stored_path.write_bytes(image_bytes)
     image_url = f"/uploads/{filename}"
 
 
 
-     # CNN inference*
-
+    # CNN inference
+    draft_saved = False
     try:
-
-        async with httpx.AsyncClient(
-
-            timeout=30.0,
-
-            verify=_cnn_verify()
-
-        ) as client:
-
-            response = await client.post(
-
-                CNN_SERVICE_URL,
-
-                files={
-
-                    "file": (
-
-                        file.filename,
-
-                        image_bytes,
-
-                        file.content_type
-
-                    )
-
-                }
-
-            )
-
-
-
-    except httpx.RequestError as exc:
-
-        raise HTTPException(
-
-            status_code=503,
-
-            detail=f"CNN service is unavailable: {str(exc)}"
-
-        )
-
-
-
-     # Handle CNN errors OUTSIDE the except block*
-
-    if response.status_code != 200:
-
-        if 400 <= response.status_code < 500:
-
-            try:
-
-                detail = response.json().get(
-
-                    "detail",
-
-                    "The uploaded image could not be validated."
-
+        try:
+            async with httpx.AsyncClient(
+                timeout=30.0,
+                verify=_cnn_verify(),
+            ) as client:
+                response = await client.post(
+                    CNN_SERVICE_URL,
+                    files={
+                        "file": (
+                            file.filename or filename,
+                            image_bytes,
+                            "image/png" if safe_suffix == ".png" else "image/jpeg",
+                        )
+                    },
                 )
-
-            except Exception:
-
-                detail = "The uploaded image could not be validated."
-
-
-
+        except httpx.RequestError as exc:
             raise HTTPException(
+                status_code=503,
+                detail="CNN service is unavailable. Please try again later.",
+            ) from exc
 
-                status_code=422,
-
-                detail=detail
-
+        if response.status_code != 200:
+            if 400 <= response.status_code < 500:
+                try:
+                    detail = response.json().get(
+                        "detail",
+                        "The uploaded image could not be validated.",
+                    )
+                except Exception:
+                    detail = "The uploaded image could not be validated."
+                raise HTTPException(status_code=422, detail=detail)
+            raise HTTPException(
+                status_code=502,
+                detail="CNN service returned an error.",
             )
 
+        cnn_result = response.json()
 
+        if cnn_result.get("status") == "waiting":
+            raise HTTPException(
+                status_code=503,
+                detail="CNN model is not ready. Please try again later.",
+            )
 
-        raise HTTPException(
+        predicted_class = _normalise_class(cnn_result.get("predicted_class"))
+        confidence = cnn_result.get("confidence")
+        try:
+            confidence_value = float(confidence)
+        except (TypeError, ValueError):
+            confidence_value = None
 
-            status_code=502,
+        if (
+            predicted_class not in RECOMMENDATIONS
+            or confidence_value is None
+            or not (0.0 <= confidence_value <= 1.0)
+        ):
+            raise HTTPException(
+                status_code=502,
+                detail="Invalid response from CNN service.",
+            )
 
-            detail="CNN service returned an error."
-
-        )
-
-
-
-    cnn_result = response.json()
-
-
-
-    if cnn_result.get("status") == "waiting":
-
-        return {
-
-            "status": "waiting",
-
-            "message": "CNN model is not trained yet.",
-
-            "filename": file.filename,
-
-            "image_url": image_url
-
+        ai_result = {
+            "quality_notes": QUALITY_NOTES.get(
+                predicted_class,
+                "Visual quality observations are unavailable.",
+            ),
+            "recommendation": RECOMMENDATIONS.get(
+                predicted_class,
+                "Please review the cacao fermentation result.",
+            ),
+            "ai_engine": "rule_based_fallback",
         }
 
+        if confidence_value < LOW_CONFIDENCE_THRESHOLD:
+            ai_result["recommendation"] += LOW_CONFIDENCE_NOTE
 
+        clean_name = batch_name.strip()[:80]
 
-     # Read fermentation prediction*
+        draft_id = save_analysis_draft(
+            user_id=user["id"],
+            filename=file.filename,
+            predicted_class=predicted_class,
+            confidence=confidence_value,
+            recommendation=ai_result["recommendation"],
+            quality_notes=ai_result["quality_notes"],
+            image_url=image_url,
+            engine=cnn_result.get("engine"),
+            batch_name=clean_name,
+        )
+        draft_saved = True
 
-    predicted_class = _normalise_class(
-
-        cnn_result.get("predicted_class")
-
-    )
-
-
-
-    confidence = cnn_result.get("confidence")
-
-
-
-    if (
-
-        predicted_class not in RECOMMENDATIONS
-
-        or confidence is None
-
-    ):
-
-        raise HTTPException(
-
-            status_code=502,
-
-            detail="Invalid response from CNN service."
-
+        background_tasks.add_task(
+            generate_draft_ai_notes,
+            draft_id,
+            user["id"],
+            image_bytes,
+            "image/png" if safe_suffix == ".png" else "image/jpeg",
+            predicted_class,
+            confidence_value,
+            batch_name=clean_name,
         )
 
-
-
-    # Generate fast rule-based quality notes without waiting for Ollama
-    ai_result = {
-        "quality_notes": QUALITY_NOTES.get(
-            predicted_class,
-            "Visual quality observations are unavailable."
-        ),
-        "recommendation": RECOMMENDATIONS.get(
-            predicted_class,
-            "Please review the cacao fermentation result."
-        ),
-        "ai_engine": "rule_based_fallback",
-    }
-
-    if confidence < LOW_CONFIDENCE_THRESHOLD:
-        ai_result["recommendation"] += LOW_CONFIDENCE_NOTE
-
-
-
-    clean_name = batch_name.strip()[:80]
-
-
-
-     # Save temporary draft only*
-
-    draft_id = save_analysis_draft(
-
-        user_id=user["id"],
-
-        filename=file.filename,
-
-        predicted_class=predicted_class,
-
-        confidence=float(confidence),
-
-        recommendation=ai_result["recommendation"],
-
-        quality_notes=ai_result["quality_notes"],
-
-        image_url=image_url,
-
-        engine=cnn_result.get("engine"),
-
-         batch_name=clean_name,
-
-    )
-
-
-
-    background_tasks.add_task(
-        generate_draft_ai_notes,
-        draft_id,
-        user["id"],
-        image_bytes,
-        file.content_type,
-        predicted_class,
-        float(confidence),
-    )
-
-    return {
-
-        "status": "success",
-
-        "draft_id": draft_id,
-
-        "filename": file.filename,
-
-        "validation": cnn_result.get("validation"),
-
-        "predicted_class": predicted_class,
-
-        "confidence": confidence,
-
-        "quality_notes": ai_result["quality_notes"],
-
-        "recommendation": ai_result["recommendation"],
-
-        "ai_engine": ai_result["ai_engine"],
-
-        "image_url": image_url,
-
-        "engine": cnn_result.get("engine"),
-
-        "saved": False,
-
-    }
+        return {
+            "status": "success",
+            "draft_id": draft_id,
+            "filename": file.filename,
+            "validation": cnn_result.get("validation"),
+            "predicted_class": predicted_class,
+            "confidence": confidence_value,
+            "quality_notes": ai_result["quality_notes"],
+            "recommendation": ai_result["recommendation"],
+            "ai_engine": ai_result["ai_engine"],
+            "image_url": image_url,
+            "engine": cnn_result.get("engine"),
+            "saved": False,
+        }
+    finally:
+        if not draft_saved:
+            _cleanup_upload(stored_path)
 
 @app.get("/api/analysis-draft/{draft_id}")
 def check_analysis_draft(
@@ -1448,19 +1068,18 @@ def check_analysis_draft(
             detail="Draft not found or expired.",
         )
 
-    fallback_notes = QUALITY_NOTES.get(
-        draft["predicted_class"],
-        "Visual quality observations are unavailable.",
-    )
-
-    ai_ready = draft["quality_notes"] != fallback_notes
+    ai_status = draft_ai_status(draft)
+    ai_ready = ai_status != DRAFT_AI_PENDING
 
     return {
         "status": "success",
         "draft_id": draft["draft_id"],
         "ai_ready": ai_ready,
+        "ai_status": ai_status,
         "quality_notes": draft["quality_notes"],
         "recommendation": draft["recommendation"],
+        "predicted_class": draft["predicted_class"],
+        "confidence": draft["confidence"],
         "engine": draft["engine"],
     }
 
@@ -1605,335 +1224,161 @@ async def classify_image(
 
 
 
-     # Step 5 - server-side validation, then keep the photo.*
-
-     #*
-
-     # Activity 3, Part D gives POST /api/classify a single failure code: 422.*
-
-     # A 4xx here is always permanent - replaying the same bytes cannot fix a*
-
-     # wrong file type or an oversized file - which is exactly the property the*
-
-     # client's offline queue keys off, so 422 is treated as non-retryable.*
-
-    if file.content_type not in ALLOWED_IMAGE_TYPES:
-
+    # Step 5 - server-side validation, then keep the photo.
+    # 4xx validation failures are permanent (non-retryable by offline queue).
+    declared_content_type = (file.content_type or "").split(";")[0].strip().lower()
+    if declared_content_type and declared_content_type not in ALLOWED_IMAGE_TYPES:
         raise HTTPException(
-
             status_code=422,
-
-            detail="Only JPG and PNG images are allowed."
-
+            detail="Only JPG and PNG images are allowed.",
         )
-
-
 
     image_bytes = await file.read()
 
-
-
     if not image_bytes:
-
         raise HTTPException(
-
             status_code=422,
-
-            detail="The uploaded image is empty."
-
+            detail="The uploaded image is empty.",
         )
-
-
 
     if len(image_bytes) > MAX_IMAGE_BYTES:
-
         raise HTTPException(
-
             status_code=422,
-
-            detail="Image size must not exceed 10MB."
-
+            detail="Image size must not exceed 10MB.",
         )
 
-
+    safe_suffix = _validate_uploaded_image(image_bytes, file.content_type)
 
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-
-
-
-    stored_name = f"{uuid.uuid4().hex}{_safe_suffix(file.filename, file.content_type)}"
-
-    (UPLOAD_DIR / stored_name).write_bytes(image_bytes)
-
+    stored_name = f"{uuid.uuid4().hex}{safe_suffix}"
+    stored_path = UPLOAD_DIR / stored_name
+    stored_path.write_bytes(image_bytes)
     image_url = f"/uploads/{stored_name}"
 
 
 
-     # Steps 6-7 - CNN inference service.*
-
+    # Steps 6-9 - inference, business logic, persistence. Cleanup file on failure.
+    saved_record = False
     try:
-
-        async with httpx.AsyncClient(
-
-            timeout=30.0, verify=_cnn_verify()
-
-        ) as client:
-
-            response = await client.post(
-
-                CNN_SERVICE_URL,
-
-                files={
-
-                    "file": (
-
-                        file.filename,
-
-                        image_bytes,
-
-                        file.content_type
-
-                    )
-
-                }
-
+        try:
+            async with httpx.AsyncClient(
+                timeout=30.0, verify=_cnn_verify()
+            ) as client:
+                response = await client.post(
+                    CNN_SERVICE_URL,
+                    files={
+                        "file": (
+                            file.filename or stored_name,
+                            image_bytes,
+                            "image/png" if safe_suffix == ".png" else "image/jpeg",
+                        )
+                    },
+                )
+        except httpx.RequestError:
+            raise HTTPException(
+                status_code=503,
+                detail="CNN service is unavailable. Please try again later.",
             )
 
-    except httpx.RequestError as e:
+        if response.status_code != 200:
+            if 400 <= response.status_code < 500:
+                detail = "CNN service could not read the image."
+                try:
+                    detail = response.json().get("detail", detail)
+                except Exception:
+                    pass
+                raise HTTPException(status_code=422, detail=detail)
+            raise HTTPException(status_code=502, detail="CNN service returned an error.")
 
-        raise HTTPException(
+        cnn_result = response.json()
 
-            status_code=503,
+        if cnn_result.get("status") == "waiting":
+            raise HTTPException(
+                status_code=503,
+                detail="CNN model is not ready. Please try again later.",
+            )
 
-            detail=f"CNN service is unavailable: {str(e)}"
+        predicted_class = _normalise_class(cnn_result.get("predicted_class"))
+        confidence = cnn_result.get("confidence")
+        try:
+            confidence_value = float(confidence)
+        except (TypeError, ValueError):
+            confidence_value = None
 
+        if (
+            predicted_class not in RECOMMENDATIONS
+            or confidence_value is None
+            or not (0.0 <= confidence_value <= 1.0)
+        ):
+            raise HTTPException(status_code=502, detail="Invalid response from CNN service.")
+
+        ai_result = await ai_cacao_analysis(
+            image_bytes=image_bytes,
+            content_type="image/png" if safe_suffix == ".png" else "image/jpeg",
+            stage=predicted_class,
+            confidence=confidence_value,
+            batch_name=batch_name,
         )
 
+        ai_quality_notes = ai_result["quality_notes"]
+        recommendation = ai_result["recommendation"]
+        clean_name = batch_name.strip()[:80]
 
+        record_id = None
+        batch_id = None
+        if clean_name:
+            saved = save_batch_with_record(
+                farmer_id=user["id"],
+                batch_name=clean_name,
+                filename=file.filename,
+                label=predicted_class,
+                confidence=confidence_value,
+                recommendation=recommendation,
+                quality_notes=ai_quality_notes,
+                image_url=image_url,
+                engine=cnn_result.get("engine"),
+            )
+            record_id = saved["id"]
+            batch_id = saved["batch_id"]
+        else:
+            record_id = save_classification(
+                filename=file.filename,
+                label=predicted_class,
+                confidence=confidence_value,
+                recommendation=recommendation,
+                user_id=user["id"],
+                batch_name=None,
+                quality_notes=ai_quality_notes,
+                image_url=image_url,
+                engine=cnn_result.get("engine"),
+            )
+        saved_record = True
 
-    if response.status_code != 200:
-
-         # A 4xx here means the photo itself could not be read, so replaying the*
-
-         # same bytes would never help - report it as a client error. A 5xx is*
-
-         # the inference service failing, which is transient and worth retrying.*
-
-         # Part E of the document depends on the client being able to tell those*
-
-         # two apart: only the second belongs in the pending queue.*
-
-        if 400 <= response.status_code < 500:
-
-            detail = "CNN service could not read the image."
-
-            try:
-
-                detail = response.json().get("detail", detail)
-
-            except Exception:
-
-                pass
-
-            raise HTTPException(status_code=422, detail=detail)
-
-
-
-        raise HTTPException(
-
-            status_code=502,
-
-            detail="CNN service returned an error."
-
+        subject = (
+            f"Batch ID: {batch_id}"
+            if batch_id is not None
+            else f"Classification record ID: {record_id}"
         )
-
-
-
-    cnn_result = response.json()
-
-
-
-     # The model may legitimately not be trained yet.*
-
-    if cnn_result.get("status") == "waiting":
+        _record_activity(user, "Classification completed", subject)
 
         return {
-
-            "status": "waiting",
-
-            "message": "CNN model is not trained yet.",
-
+            "status": "success",
+            "id": record_id,
+            "batch_id": batch_id,
             "filename": file.filename,
-
-            "image_url": image_url
-
+            "validation": cnn_result.get("validation"),
+            "detection": cnn_result.get("detection"),
+            "predicted_class": predicted_class,
+            "confidence": confidence_value,
+            "quality_notes": ai_quality_notes,
+            "recommendation": recommendation,
+            "ai_engine": ai_result["ai_engine"],
+            "image_url": image_url,
+            "engine": cnn_result.get("engine"),
         }
-
-
-
-    predicted_class = _normalise_class(cnn_result.get("predicted_class"))
-
-    confidence = cnn_result.get("confidence")
-
-
-
-    if not predicted_class or confidence is None:
-
-        raise HTTPException(
-
-            status_code=502,
-
-            detail="Invalid response from CNN service."
-
-        )
-
-
-
-     # Step 8 - business logic + persistence.*
-
-    ai_result = await ai_cacao_analysis(
-
-        image_bytes=image_bytes,
-
-        content_type=file.content_type,
-
-        stage=predicted_class,
-
-        confidence=confidence,
-
-    )
-
-
-
-    # Only the AI-generated output is forwarded to persistence and the client.
-    ai_quality_notes = ai_result["quality_notes"]
-
-    recommendation = ai_result["recommendation"]
-
-
-
-    clean_name = batch_name.strip()[:80]
-
-
-
-     # Every submission opens a batch, so Batch History lives in PostgreSQL*
-
-     # instead of on the device (Part A - /api/batches).*
-
-     #*
-
-     # Activity 3, Part E: *"the batch row and its first classification_records*
-
-     # row are inserted in one transaction."* A submission that named its batch*
-
-     # therefore goes through save_batch_with_record(), which commits both rows*
-
-     # together - a photo can never hang off a rolled-back batch, and a batch can*
-
-     # never be left empty because its record failed. Unnamed submissions only*
-
-     # ever write the one record, so there is no pair to keep atomic.*
-
-    record_id = None
-
-    batch_id = None
-
-
-
-    if clean_name:
-
-        saved = save_batch_with_record(
-
-            farmer_id=user["id"],
-
-            batch_name=clean_name,
-
-            filename=file.filename,
-
-            label=predicted_class,
-
-            confidence=confidence,
-
-            recommendation=recommendation,
-
-            quality_notes=ai_quality_notes,
-
-            image_url=image_url,
-
-            engine=cnn_result.get("engine")
-
-        )
-
-        record_id = saved["id"]
-
-        batch_id = saved["batch_id"]
-
-
-
-    else:
-
-        record_id = save_classification(
-
-            filename=file.filename,
-
-            label=predicted_class,
-
-            confidence=confidence,
-
-            recommendation=recommendation,
-
-            user_id=user["id"],
-
-            batch_name=None,
-
-            quality_notes=ai_quality_notes,
-
-            image_url=image_url,
-
-            engine=cnn_result.get("engine")
-
-        )
-
-    subject = (
-        f"Batch ID: {batch_id}"
-        if batch_id is not None
-        else f"Classification record ID: {record_id}"
-    )
-    _record_activity(user, "Classification completed", subject)
-
-
-     # Step 9 - the payload the Flutter client renders.*
-
-    return {
-
-        "status": "success",
-
-        "id": record_id,
-
-        "batch_id": batch_id,
-
-        "filename": file.filename,
-
-        "validation": cnn_result.get("validation"),
-
-        "detection": cnn_result.get("detection"),
-
-        "predicted_class": predicted_class,
-
-        "confidence": confidence,
-
-        # AI-generated observation returned to the farmer immediately.
-        "quality_notes": ai_quality_notes,
-
-        "recommendation": recommendation,
-
-        "ai_engine": ai_result["ai_engine"],
-
-        "image_url": image_url,
-
-        "engine": cnn_result.get("engine")
-
-    }
+    finally:
+        if not saved_record:
+            _cleanup_upload(stored_path)
 
 
 
@@ -2514,6 +1959,11 @@ def google_login(payload: GoogleLoginRequest):
             raise AuthError(
                 "This account role is no longer supported. Please contact the administrator."
             )
+        if not user.get("is_active", True):
+            raise HTTPException(
+                status_code=403,
+                detail="This account is inactive. Please contact the administrator.",
+            )
 
         token = create_session(user["id"], user["role"])
 
@@ -2901,68 +2351,37 @@ async def upload_profile_picture(
 
 
 
-    if file.content_type not in ALLOWED_PROFILE_PICTURE_TYPES:
-
-        raise HTTPException(
-
-            status_code=422,
-
-            detail="Only JPG and PNG images are allowed."
-
-        )
-
-
+    declared_content_type = (file.content_type or "").split(";")[0].strip().lower()
+    if declared_content_type and declared_content_type not in ALLOWED_PROFILE_PICTURE_TYPES:
+        raise HTTPException(status_code=422, detail="Only JPG and PNG images are allowed.")
 
     image_bytes = await file.read()
-
-
-
     if not image_bytes:
-
-        raise HTTPException(
-
-            status_code=422,
-
-            detail="The uploaded image is empty."
-
-        )
-
-
-
+        raise HTTPException(status_code=422, detail="The uploaded image is empty.")
     if len(image_bytes) > MAX_PROFILE_PICTURE_BYTES:
+        raise HTTPException(status_code=422, detail="Profile picture must not exceed 5MB.")
 
+    detected = _detect_image_type(image_bytes)
+    if detected not in ALLOWED_PROFILE_PICTURE_TYPES:
+        raise HTTPException(status_code=422, detail="Uploaded file is not a valid image.")
+    if declared_content_type and declared_content_type not in {
+        detected,
+        "image/jpg" if detected == "image/jpeg" else detected,
+    }:
         raise HTTPException(
-
             status_code=422,
-
-            detail="Profile picture must not exceed 5MB."
-
+            detail="Uploaded file content does not match the declared image type.",
         )
-
-
-
-     # Verify actual file signature, not just the MIME type.*
-
-    is_jpeg = image_bytes.startswith(b"\xff\xd8\xff")
-
-    is_png = image_bytes.startswith(b"\x89PNG\r\n\x1a\n")
-
-
-
-    if not (is_jpeg or is_png):
-
+    try:
+        with Image.open(io.BytesIO(image_bytes)) as img:
+            img.verify()
+    except Exception:
         raise HTTPException(
-
             status_code=422,
+            detail="The uploaded image is malformed or unreadable.",
+        ) from None
 
-            detail="Invalid JPG or PNG image."
-
-        )
-
-
-
-    extension = ".jpg" if is_jpeg else ".png"
-
+    extension = ".png" if detected == "image/png" else ".jpg"
     filename = f"{uuid.uuid4().hex}{extension}"
 
 

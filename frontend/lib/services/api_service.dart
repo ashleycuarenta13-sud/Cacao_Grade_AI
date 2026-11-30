@@ -27,6 +27,26 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
+enum AuthValidationStatus { authenticated, invalid, unavailable }
+
+class AuthValidation {
+  final AuthValidationStatus status;
+  final AppUser? user;
+  final String? message;
+
+  const AuthValidation.authenticated(AppUser this.user)
+      : status = AuthValidationStatus.authenticated,
+        message = null;
+
+  const AuthValidation.invalid([this.message])
+      : status = AuthValidationStatus.invalid,
+        user = null;
+
+  const AuthValidation.unavailable([this.message])
+      : status = AuthValidationStatus.unavailable,
+        user = null;
+}
+
 /// Attaches the session bearer token to every outgoing request.
 
 ///
@@ -347,31 +367,50 @@ class CacaoApi {
     },
   );
 
-  /// Revalidates the stored bearer token. Returns `null` when the session
-
-  /// is no longer valid.
-
-  static Future<AppUser?> me() async {
+  /// Revalidates the stored bearer token against the backend.
+  ///
+  /// Returns [AuthValidation.authenticated] with the fresh user when the backend
+  /// confirms the session. Returns [AuthValidation.invalid] when the backend
+  /// rejects the token (401/expired/revoked/inactive) and clears local token.
+  /// Returns [AuthValidation.unavailable] when the backend cannot be reached or
+  /// returns a non-auth server error; the local token is preserved so a
+  /// transient outage does not log the user out.
+  static Future<AuthValidation> validateSession() async {
     final token = await readToken();
-
-    if (token == null) return null;
+    if (token == null || token.isEmpty) {
+      return const AuthValidation.invalid();
+    }
 
     try {
       final response = await client.get('/api/auth/profile');
-
-      if (response.statusCode != 200) {
-        await clearToken();
-
-        return null;
+      final status = response.statusCode ?? 0;
+      if (status == 200) {
+        final user = userFromApi(
+          Map<String, dynamic>.from(_asMap(response.data)['user'] as Map),
+        );
+        return AuthValidation.authenticated(user);
       }
-
-      return userFromApi(
-        Map<String, dynamic>.from(_asMap(response.data)['user'] as Map),
+      if (status == 401 || status == 403) {
+        await clearToken();
+        return const AuthValidation.invalid();
+      }
+      return const AuthValidation.unavailable(
+        'The server could not validate your session. Please try again.',
       );
-    } catch (_) {
-      // Backend unreachable - keep the local session instead of logging out.
-
-      return null;
+    } on Object catch (error) {
+      if (error is DioException && error.response != null) {
+        final status = error.response?.statusCode ?? 0;
+        if (status == 401 || status == 403) {
+          await clearToken();
+          return const AuthValidation.invalid();
+        }
+        return const AuthValidation.unavailable(
+          'The server could not validate your session. Please try again.',
+        );
+      }
+      return const AuthValidation.unavailable(
+        'Cannot reach the backend server. Check your connection and try again.',
+      );
     }
   }
 

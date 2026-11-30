@@ -1,0 +1,724 @@
+{
+  "ground_truth_note": "Existing folder labels are treated as recorded ground truth; they are not independently visual-verified.",
+  "support_as_true": 43,
+  "predicted_count": 51,
+  "correct_when_true": 35,
+  "incorrect_when_true": 8,
+  "correct_when_predicted": 35,
+  "incorrect_when_predicted": 16,
+  "confusion_from_true_well": {
+    "partially_fermented": 3,
+    "over_fermented": 5
+  },
+  "confusion_into_predicted_well": {
+    "partially_fermented": 8,
+    "over_fermented": 8
+  },
+  "confidence_summary": {
+    "all_true_well": {
+      "count": 43,
+      "mean": 0.8244694383915102,
+      "min": 0.4847867867165996,
+      "p05": 0.5351625981562111,
+      "p25": 0.6974716385702335,
+      "median": 0.8638659351688479,
+      "p75": 0.9645326689368258,
+      "p95": 0.9900851563549147,
+      "max": 0.9949640172142155
+    },
+    "incorrect_true_well": {
+      "count": 8,
+      "mean": 0.7201174943085127,
+      "min": 0.579582960127653,
+      "p05": 0.5836882731673808,
+      "p25": 0.6287934880083842,
+      "median": 0.712957221091974,
+      "p75": 0.76202568504223,
+      "p95": 0.9151011933437028,
+      "max": 0.9922129894510124
+    },
+    "incorrect_predicted_well": {
+      "count": 16,
+      "mean": 0.782614343368788,
+      "min": 0.5453046473381256,
+      "p05": 0.5599539191093874,
+      "p25": 0.6509491949625907,
+      "median": 0.8330571168339761,
+      "p75": 0.8798463211973098,
+      "p95": 0.9749340558409876,
+      "max": 0.9901214438372261
+    }
+  },
+  "correct_well_predictions": [
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00000.jpg",
+      "confidence": 0.4847867867165996,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 1.0,
+      "lightness": 0.6446269750595093,
+      "redness": 0.39344581961631775,
+      "source_label_agreement": "True"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00001.jpg",
+      "confidence": 0.9589133585281958,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9999,
+      "lightness": 0.6721022129058838,
+      "redness": 0.353353887796402,
+      "source_label_agreement": "True"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00002.jpg",
+      "confidence": 0.9816496148294186,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9998,
+      "lightness": 0.7324672341346741,
+      "redness": 0.34835413098335266,
+      "source_label_agreement": "True"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00003.jpg",
+      "confidence": 0.9410351169079373,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9999,
+      "lightness": 0.5941088199615479,
+      "redness": 0.36974450945854187,
+      "source_label_agreement": "True"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00005.jpg",
+      "confidence": 0.7517698016482429,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9826,
+      "lightness": 0.49680095911026,
+      "redness": 0.3175243139266968,
+      "source_label_agreement": "True"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00006.jpg",
+      "confidence": 0.8638659351688479,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9998,
+      "lightness": 0.5990120768547058,
+      "redness": 0.35657960176467896,
+      "source_label_agreement": "True"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00007.jpg",
+      "confidence": 0.9701519793454557,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9997,
+      "lightness": 0.6264588832855225,
+      "redness": 0.35238155722618103,
+      "source_label_agreement": "True"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00009.jpg",
+      "confidence": 0.5963144492407493,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9999,
+      "lightness": 0.7035539746284485,
+      "redness": 0.3544103801250458,
+      "source_label_agreement": "True"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00010.jpg",
+      "confidence": 0.6875821215225579,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9999,
+      "lightness": 0.732738196849823,
+      "redness": 0.3872409760951996,
+      "source_label_agreement": "True"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00011.jpg",
+      "confidence": 0.9033377992929463,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 1.0,
+      "lightness": 0.675172746181488,
+      "redness": 0.36993640661239624,
+      "source_label_agreement": "True"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00012.jpg",
+      "confidence": 0.8483808276980715,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9999,
+      "lightness": 0.6091352701187134,
+      "redness": 0.3734149634838104,
+      "source_label_agreement": "True"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00013.jpg",
+      "confidence": 0.9949640172142155,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9998,
+      "lightness": 0.7637040615081787,
+      "redness": 0.34975743293762207,
+      "source_label_agreement": "True"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00014.jpg",
+      "confidence": 0.8515161235623844,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.8788,
+      "lightness": 0.5688078999519348,
+      "redness": 0.3411449193954468,
+      "source_label_agreement": "True"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00015.jpg",
+      "confidence": 0.9734616462329647,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.8261,
+      "lightness": 0.45096805691719055,
+      "redness": 0.34101802110671997,
+      "source_label_agreement": "True"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00016.jpg",
+      "confidence": 0.922190277637471,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.8658,
+      "lightness": 0.5623435974121094,
+      "redness": 0.34011217951774597,
+      "source_label_agreement": "True"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00017.jpg",
+      "confidence": 0.9341250333621901,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9998,
+      "lightness": 0.7410541772842407,
+      "redness": 0.34740713238716125,
+      "source_label_agreement": "True"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00018.jpg",
+      "confidence": 0.7725254871086259,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9997,
+      "lightness": 0.679092526435852,
+      "redness": 0.37695735692977905,
+      "source_label_agreement": "True"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00019.jpg",
+      "confidence": 0.9769527675522728,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.998,
+      "lightness": 0.6812615394592285,
+      "redness": 0.3523090183734894,
+      "source_label_agreement": "True"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00020.jpg",
+      "confidence": 0.9711419345063251,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9993,
+      "lightness": 0.6190528869628906,
+      "redness": 0.3603992462158203,
+      "source_label_agreement": "True"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00021.jpg",
+      "confidence": 0.8981656428739293,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9999,
+      "lightness": 0.6541476249694824,
+      "redness": 0.3465477228164673,
+      "source_label_agreement": "True"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00023.jpg",
+      "confidence": 0.5302270023816065,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9995,
+      "lightness": 0.7975707650184631,
+      "redness": 0.3553352355957031,
+      "source_label_agreement": "True"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00024.jpg",
+      "confidence": 0.6777774181017747,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9999,
+      "lightness": 0.6219143271446228,
+      "redness": 0.36682915687561035,
+      "source_label_agreement": "True"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00025.jpg",
+      "confidence": 0.8251261134884859,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9999,
+      "lightness": 0.6784409880638123,
+      "redness": 0.3565232455730438,
+      "source_label_agreement": "True"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00026.jpg",
+      "confidence": 0.6580488770882199,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9999,
+      "lightness": 0.702641487121582,
+      "redness": 0.3585060238838196,
+      "source_label_agreement": "True"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00027.jpg",
+      "confidence": 0.5051113489940896,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 1.0,
+      "lightness": 0.7251011729240417,
+      "redness": 0.39883413910865784,
+      "source_label_agreement": "True"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00029.jpg",
+      "confidence": 0.6634679287014301,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 1.0,
+      "lightness": 0.7545840740203857,
+      "redness": 0.3600728511810303,
+      "source_label_agreement": "True"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00031.jpg",
+      "confidence": 0.9463038117481694,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9091,
+      "lightness": 0.45520615577697754,
+      "redness": 0.32023176550865173,
+      "source_label_agreement": "True"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00032.jpg",
+      "confidence": 0.9910224387466365,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9999,
+      "lightness": 0.7281720638275146,
+      "redness": 0.34977394342422485,
+      "source_label_agreement": "True"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00033.jpg",
+      "confidence": 0.9710882009405772,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 1.0,
+      "lightness": 0.6391783356666565,
+      "redness": 0.360287606716156,
+      "source_label_agreement": "True"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00034.jpg",
+      "confidence": 0.9813973966531688,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9999,
+      "lightness": 0.7000776529312134,
+      "redness": 0.35707613825798035,
+      "source_label_agreement": "True"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00035.jpg",
+      "confidence": 0.9233949583793843,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9999,
+      "lightness": 0.7341722846031189,
+      "redness": 0.3599187433719635,
+      "source_label_agreement": "True"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00036.jpg",
+      "confidence": 0.9522179142259695,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 1.0,
+      "lightness": 0.6532000303268433,
+      "redness": 0.3577899932861328,
+      "source_label_agreement": "True"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00040.jpg",
+      "confidence": 0.8617446707676726,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9999,
+      "lightness": 0.7614374756813049,
+      "redness": 0.35340559482574463,
+      "source_label_agreement": "True"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00041.jpg",
+      "confidence": 0.9721431099743989,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9999,
+      "lightness": 0.48004886507987976,
+      "redness": 0.4056098461151123,
+      "source_label_agreement": "True"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00042.jpg",
+      "confidence": 0.9493439852258566,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9999,
+      "lightness": 0.6186396479606628,
+      "redness": 0.38530638813972473,
+      "source_label_agreement": "True"
+    }
+  ],
+  "incorrect_well_predictions": [
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00004.jpg",
+      "true_label": "well_fermented",
+      "predicted_class": "partially_fermented",
+      "confidence": 0.7718935720015564,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 1.0,
+      "lightness": 0.707688570022583,
+      "redness": 0.4044438898563385,
+      "nearest_source_label": "well_fermented",
+      "source_label_agreement": "True",
+      "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00008.jpg",
+      "true_label": "well_fermented",
+      "predicted_class": "over_fermented",
+      "confidence": 0.5913124259554466,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9999,
+      "lightness": 0.6367466449737549,
+      "redness": 0.40759167075157166,
+      "nearest_source_label": "well_fermented",
+      "source_label_agreement": "True",
+      "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00022.jpg",
+      "true_label": "well_fermented",
+      "predicted_class": "partially_fermented",
+      "confidence": 0.579582960127653,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9998,
+      "lightness": 0.8024487495422363,
+      "redness": 0.3844507038593292,
+      "nearest_source_label": "well_fermented",
+      "source_label_agreement": "True",
+      "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00028.jpg",
+      "true_label": "well_fermented",
+      "predicted_class": "over_fermented",
+      "confidence": 0.9922129894510124,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9027,
+      "lightness": 0.4696662127971649,
+      "redness": 0.33874624967575073,
+      "nearest_source_label": "well_fermented",
+      "source_label_agreement": "True",
+      "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00030.jpg",
+      "true_label": "well_fermented",
+      "predicted_class": "over_fermented",
+      "confidence": 0.7073611556179091,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 1.0,
+      "lightness": 0.7357497215270996,
+      "redness": 0.38133037090301514,
+      "nearest_source_label": "well_fermented",
+      "source_label_agreement": "True",
+      "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00037.jpg",
+      "true_label": "well_fermented",
+      "predicted_class": "over_fermented",
+      "confidence": 0.6412871753593634,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9999,
+      "lightness": 0.7818368673324585,
+      "redness": 0.35714927315711975,
+      "nearest_source_label": "well_fermented",
+      "source_label_agreement": "True",
+      "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00038.jpg",
+      "true_label": "well_fermented",
+      "predicted_class": "over_fermented",
+      "confidence": 0.7587363893891212,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 1.0,
+      "lightness": 0.6886230111122131,
+      "redness": 0.3951764404773712,
+      "nearest_source_label": "well_fermented",
+      "source_label_agreement": "True",
+      "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00039.jpg",
+      "true_label": "well_fermented",
+      "predicted_class": "partially_fermented",
+      "confidence": 0.7185532865660389,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9999,
+      "lightness": 0.7379213571548462,
+      "redness": 0.37136444449424744,
+      "nearest_source_label": "well_fermented",
+      "source_label_agreement": "True",
+      "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    }
+  ],
+  "other_classes_predicted_as_well": [
+    {
+      "image": "cnn_service\\dataset\\test\\partially_fermented\\00014.jpg",
+      "true_label": "partially_fermented",
+      "predicted_class": "well_fermented",
+      "confidence": 0.8405642424715755,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9999,
+      "lightness": 0.8059300780296326,
+      "redness": 0.38553643226623535,
+      "nearest_source_label": "partially_fermented",
+      "source_label_agreement": "True",
+      "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\partially_fermented\\00015.jpg",
+      "true_label": "partially_fermented",
+      "predicted_class": "well_fermented",
+      "confidence": 0.6979789534322517,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9999,
+      "lightness": 0.8266979455947876,
+      "redness": 0.37425661087036133,
+      "nearest_source_label": "partially_fermented",
+      "source_label_agreement": "True",
+      "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\partially_fermented\\00020.jpg",
+      "true_label": "partially_fermented",
+      "predicted_class": "well_fermented",
+      "confidence": 0.7673043284492054,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 1.0,
+      "lightness": 0.7703251242637634,
+      "redness": 0.39015665650367737,
+      "nearest_source_label": "partially_fermented",
+      "source_label_agreement": "True",
+      "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\partially_fermented\\00029.jpg",
+      "true_label": "partially_fermented",
+      "predicted_class": "well_fermented",
+      "confidence": 0.5648370096998081,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 1.0,
+      "lightness": 0.7945402264595032,
+      "redness": 0.3757457733154297,
+      "nearest_source_label": "partially_fermented",
+      "source_label_agreement": "True",
+      "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\partially_fermented\\00055.jpg",
+      "true_label": "partially_fermented",
+      "predicted_class": "well_fermented",
+      "confidence": 0.8776759781387723,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9997,
+      "lightness": 0.7965593934059143,
+      "redness": 0.3533576726913452,
+      "nearest_source_label": "partially_fermented",
+      "source_label_agreement": "True",
+      "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\partially_fermented\\00075.jpg",
+      "true_label": "partially_fermented",
+      "predicted_class": "well_fermented",
+      "confidence": 0.5453046473381256,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 1.0,
+      "lightness": 0.7366158962249756,
+      "redness": 0.3647410273551941,
+      "nearest_source_label": "partially_fermented",
+      "source_label_agreement": "True",
+      "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\partially_fermented\\00082.jpg",
+      "true_label": "partially_fermented",
+      "predicted_class": "well_fermented",
+      "confidence": 0.8258337829489074,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9999,
+      "lightness": 0.7749379277229309,
+      "redness": 0.35592591762542725,
+      "nearest_source_label": "partially_fermented",
+      "source_label_agreement": "True",
+      "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\partially_fermented\\00084.jpg",
+      "true_label": "partially_fermented",
+      "predicted_class": "well_fermented",
+      "confidence": 0.6084124154835977,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9999,
+      "lightness": 0.7815009951591492,
+      "redness": 0.35454967617988586,
+      "nearest_source_label": "partially_fermented",
+      "source_label_agreement": "True",
+      "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\over_fermented\\00024.jpg",
+      "true_label": "over_fermented",
+      "predicted_class": "well_fermented",
+      "confidence": 0.6260204035756153,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 1.0,
+      "lightness": 0.7306955456733704,
+      "redness": 0.3614383935928345,
+      "nearest_source_label": "over_fermented",
+      "source_label_agreement": "True",
+      "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\over_fermented\\00030.jpg",
+      "true_label": "over_fermented",
+      "predicted_class": "well_fermented",
+      "confidence": 0.9901214438372261,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9997,
+      "lightness": 0.5845913290977478,
+      "redness": 0.37189748883247375,
+      "nearest_source_label": "over_fermented",
+      "source_label_agreement": "True",
+      "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\over_fermented\\00039.jpg",
+      "true_label": "over_fermented",
+      "predicted_class": "well_fermented",
+      "confidence": 0.6592587920915826,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9999,
+      "lightness": 0.576968252658844,
+      "redness": 0.3648192882537842,
+      "nearest_source_label": "over_fermented",
+      "source_label_agreement": "True",
+      "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\over_fermented\\00044.jpg",
+      "true_label": "over_fermented",
+      "predicted_class": "well_fermented",
+      "confidence": 0.9698715931755748,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 1.0,
+      "lightness": 0.5841802954673767,
+      "redness": 0.377593070268631,
+      "nearest_source_label": "over_fermented",
+      "source_label_agreement": "True",
+      "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\over_fermented\\00051.jpg",
+      "true_label": "over_fermented",
+      "predicted_class": "well_fermented",
+      "confidence": 0.8863573503729224,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 1.0,
+      "lightness": 0.7434780597686768,
+      "redness": 0.3625850975513458,
+      "nearest_source_label": "over_fermented",
+      "source_label_agreement": "True",
+      "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\over_fermented\\00068.jpg",
+      "true_label": "over_fermented",
+      "predicted_class": "well_fermented",
+      "confidence": 0.8402804507190448,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 1.0,
+      "lightness": 0.6951665878295898,
+      "redness": 0.41385501623153687,
+      "nearest_source_label": "over_fermented",
+      "source_label_agreement": "True",
+      "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\over_fermented\\00081.jpg",
+      "true_label": "over_fermented",
+      "predicted_class": "well_fermented",
+      "confidence": 0.8546533836296946,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9806,
+      "lightness": 0.3318956792354584,
+      "redness": 0.3717283010482788,
+      "nearest_source_label": "over_fermented",
+      "source_label_agreement": "True",
+      "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\over_fermented\\00090.jpg",
+      "true_label": "over_fermented",
+      "predicted_class": "well_fermented",
+      "confidence": 0.9673547185367041,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 1.0,
+      "lightness": 0.7367274761199951,
+      "redness": 0.35653799772262573,
+      "nearest_source_label": "over_fermented",
+      "source_label_agreement": "True",
+      "visual_notes": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    }
+  ],
+  "error_contact_sheet": "cnn_service\\evaluation\\near_duplicate_review\\contact_sheets\\well_fermented_errors_sheet01.png",
+  "human_visual_review": {
+    "status": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only",
+    "contact_sheet": "cnn_service\\evaluation\\near_duplicate_review\\contact_sheets\\well_fermented_errors_sheet01.png"
+  },
+  "recorded_label_verification": "All 59 well-involved test rows had source_mapping_label_agreement=True, but folder labels are not independently visual-verified.",
+  "numeric_pattern_summary": {
+    "true_well_correct": {
+      "n": 35,
+      "mean_lightness": 0.653,
+      "mean_redness": 0.359,
+      "mean_confidence": 0.848
+    },
+    "true_well_to_partially_fermented": {
+      "n": 3,
+      "mean_lightness": 0.749,
+      "mean_redness": 0.387,
+      "mean_confidence": 0.69
+    },
+    "true_well_to_over_fermented": {
+      "n": 5,
+      "mean_lightness": 0.663,
+      "mean_redness": 0.376,
+      "mean_confidence": 0.738
+    },
+    "over_fermented_to_well": {
+      "n": 8,
+      "mean_lightness": 0.623,
+      "mean_redness": 0.373,
+      "mean_confidence": 0.849
+    },
+    "partially_fermented_to_well": {
+      "n": 8,
+      "mean_lightness": 0.786,
+      "mean_redness": 0.369,
+      "mean_confidence": 0.716
+    },
+    "interpretation": "Numericcolor differences are consistent with adjacent-stage overlap but are not visual proof and do not establish ground truth."
+  }
+}

@@ -63,7 +63,8 @@ CREATE TABLE IF NOT EXISTS users (
     role           TEXT NOT NULL DEFAULT 'farmer',
     contact        TEXT    DEFAULT '',
     created_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    role_id        INTEGER REFERENCES roles(id)
+    role_id        INTEGER REFERENCES roles(id),
+    google_sub     TEXT
 );
 
 -- -------------------------------------------------------------- sessions
@@ -104,7 +105,7 @@ CREATE TABLE IF NOT EXISTS classification_records (
     confidence       REAL NOT NULL,
     recommendation   TEXT NOT NULL,
     created_at       TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    user_id          INTEGER,
+    user_id          INTEGER REFERENCES users(id) ON DELETE SET NULL,
     batch_name       TEXT,
     notes            TEXT,
     quality_notes    TEXT,
@@ -119,5 +120,9 @@ CREATE TABLE IF NOT EXISTS classification_records (
 CREATE INDEX IF NOT EXISTS idx_batches_farmer   ON batches (farmer_id);
 CREATE INDEX IF NOT EXISTS idx_records_batch    ON classification_records (batch_id);
 CREATE INDEX IF NOT EXISTS idx_records_user     ON classification_records (user_id);
+CREATE INDEX IF NOT EXISTS idx_users_role_id    ON users (role_id);
+CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub_unique
+    ON users (google_sub)
+    WHERE google_sub IS NOT NULL;
 
 COMMIT;

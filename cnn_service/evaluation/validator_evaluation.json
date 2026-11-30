@@ -1,0 +1,2802 @@
+{
+  "validator_dataset/test": {
+    "root": "cnn_service\\validator_dataset\\test",
+    "images": 86,
+    "errors": [],
+    "metrics": {
+      "total_samples": 86,
+      "correct_predictions": 86,
+      "incorrect_predictions": 0,
+      "accuracy": 1.0,
+      "macro_precision": 1.0,
+      "macro_recall": 1.0,
+      "macro_f1_score": 1.0,
+      "confusion_matrix": {
+        "class_order": [
+          "invalid_image",
+          "valid_cut_test"
+        ],
+        "rows": "ground_truth",
+        "columns": "prediction",
+        "matrix": [
+          [
+            65,
+            0
+          ],
+          [
+            0,
+            21
+          ]
+        ]
+      },
+      "per_class_metrics": {
+        "invalid_image": {
+          "sample_count": 65,
+          "correct": 65,
+          "incorrect": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1_score": 1.0,
+          "false_positive": 0
+        },
+        "valid_cut_test": {
+          "sample_count": 21,
+          "correct": 21,
+          "incorrect": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1_score": 1.0,
+          "false_positive": 0
+        }
+      },
+      "skipped_rows": [],
+      "confidence": {
+        "all": {
+          "count": 86,
+          "mean": 0.9996139534883721,
+          "std": 0.0014188238488676936,
+          "min": 0.9887,
+          "p05": 0.9986,
+          "p25": 0.9998,
+          "median": 1.0,
+          "p75": 1.0,
+          "p95": 1.0,
+          "max": 1.0
+        },
+        "correct_predictions": {
+          "count": 86,
+          "mean": 0.9996139534883721,
+          "std": 0.0014188238488676936,
+          "min": 0.9887,
+          "p05": 0.9986,
+          "p25": 0.9998,
+          "median": 1.0,
+          "p75": 1.0,
+          "p95": 1.0,
+          "max": 1.0
+        },
+        "incorrect_predictions": {
+          "count": 0
+        },
+        "bins_0_to_1": {
+          "0.0": 0,
+          "0.1": 0,
+          "0.2": 0,
+          "0.3": 0,
+          "0.4": 0,
+          "0.5": 0,
+          "0.6": 0,
+          "0.7": 0,
+          "0.8": 0,
+          "0.9": 38,
+          "1.0": 48
+        },
+        "high_confidence_incorrect_ge_0_90": 0,
+        "high_confidence_incorrect_ge_0_80": 0,
+        "low_confidence_lt_0_60": 0,
+        "per_class_mean_confidence": {
+          "invalid_image": 0.99956,
+          "valid_cut_test": 0.9997809523809524
+        }
+      }
+    },
+    "timing_seconds": {
+      "sample_count": 86,
+      "mean": 0.006511144185043481,
+      "total": 0.5599583999137394
+    },
+    "rows": [
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00001.jpg",
+        "file_name": "00001.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00002.jpg",
+        "file_name": "00002.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00003.jpg",
+        "file_name": "00003.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00004.jpg",
+        "file_name": "00004.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9995,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00005.jpg",
+        "file_name": "00005.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9996,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00006.jpg",
+        "file_name": "00006.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00007.jpg",
+        "file_name": "00007.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9985,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00008.jpg",
+        "file_name": "00008.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00009.jpg",
+        "file_name": "00009.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00010.jpg",
+        "file_name": "00010.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00011.jpg",
+        "file_name": "00011.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9887,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00012.jpg",
+        "file_name": "00012.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00013.jpg",
+        "file_name": "00013.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9998,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00014.jpg",
+        "file_name": "00014.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00015.jpg",
+        "file_name": "00015.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9998,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00016.jpg",
+        "file_name": "00016.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00017.jpg",
+        "file_name": "00017.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00018.jpg",
+        "file_name": "00018.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9993,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00019.jpg",
+        "file_name": "00019.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9989,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00020.jpg",
+        "file_name": "00020.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00021.jpg",
+        "file_name": "00021.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9939,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00022.jpg",
+        "file_name": "00022.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00023.jpg",
+        "file_name": "00023.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00024.jpg",
+        "file_name": "00024.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00025.jpg",
+        "file_name": "00025.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9993,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00026.jpg",
+        "file_name": "00026.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00027.jpg",
+        "file_name": "00027.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00028.jpg",
+        "file_name": "00028.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00029.jpg",
+        "file_name": "00029.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00030.jpg",
+        "file_name": "00030.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00031.jpg",
+        "file_name": "00031.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00032.jpg",
+        "file_name": "00032.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00033.jpg",
+        "file_name": "00033.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00034.jpg",
+        "file_name": "00034.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00035.jpg",
+        "file_name": "00035.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9998,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00036.jpg",
+        "file_name": "00036.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9972,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00037.jpg",
+        "file_name": "00037.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9995,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00038.jpg",
+        "file_name": "00038.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00039.jpg",
+        "file_name": "00039.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00040.jpg",
+        "file_name": "00040.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00041.jpg",
+        "file_name": "00041.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00042.jpg",
+        "file_name": "00042.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00043.jpg",
+        "file_name": "00043.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00044.jpg",
+        "file_name": "00044.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9997,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00045.jpg",
+        "file_name": "00045.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00046.jpg",
+        "file_name": "00046.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00047.jpg",
+        "file_name": "00047.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00048.jpg",
+        "file_name": "00048.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00049.jpg",
+        "file_name": "00049.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00050.jpg",
+        "file_name": "00050.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00051.jpg",
+        "file_name": "00051.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00052.jpg",
+        "file_name": "00052.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9998,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00053.jpg",
+        "file_name": "00053.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00054.jpg",
+        "file_name": "00054.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9995,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00055.jpg",
+        "file_name": "00055.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00056.jpg",
+        "file_name": "00056.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00057.jpg",
+        "file_name": "00057.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00058.jpg",
+        "file_name": "00058.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9998,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00059.jpg",
+        "file_name": "00059.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00060.jpg",
+        "file_name": "00060.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00061.jpg",
+        "file_name": "00061.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00062.jpg",
+        "file_name": "00062.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00063.jpg",
+        "file_name": "00063.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00064.jpg",
+        "file_name": "00064.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\test\\invalid_image\\00065.jpg",
+        "file_name": "00065.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\test\\valid_cut_test\\00001.jpg",
+        "file_name": "00001.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\test\\valid_cut_test\\00002.jpg",
+        "file_name": "00002.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\test\\valid_cut_test\\00003.jpg",
+        "file_name": "00003.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 0.9998,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\test\\valid_cut_test\\00004.jpg",
+        "file_name": "00004.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\test\\valid_cut_test\\00005.jpg",
+        "file_name": "00005.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\test\\valid_cut_test\\00006.jpg",
+        "file_name": "00006.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\test\\valid_cut_test\\00007.jpg",
+        "file_name": "00007.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\test\\valid_cut_test\\00008.jpg",
+        "file_name": "00008.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\test\\valid_cut_test\\00009.jpg",
+        "file_name": "00009.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 0.9998,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\test\\valid_cut_test\\00010.jpg",
+        "file_name": "00010.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 0.9994,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\test\\valid_cut_test\\00011.jpg",
+        "file_name": "00011.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\test\\valid_cut_test\\00012.jpg",
+        "file_name": "00012.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\test\\valid_cut_test\\00013.jpg",
+        "file_name": "00013.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 0.9997,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\test\\valid_cut_test\\00014.jpg",
+        "file_name": "00014.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 0.9974,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\test\\valid_cut_test\\00015.jpg",
+        "file_name": "00015.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 0.9998,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\test\\valid_cut_test\\00016.jpg",
+        "file_name": "00016.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\test\\valid_cut_test\\00017.jpg",
+        "file_name": "00017.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\test\\valid_cut_test\\00018.jpg",
+        "file_name": "00018.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\test\\valid_cut_test\\00019.jpg",
+        "file_name": "00019.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\test\\valid_cut_test\\00020.jpg",
+        "file_name": "00020.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\test\\valid_cut_test\\00021.jpg",
+        "file_name": "00021.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 0.9997,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      }
+    ]
+  },
+  "validator_dataset/valid": {
+    "root": "cnn_service\\validator_dataset\\valid",
+    "images": 85,
+    "errors": [],
+    "metrics": {
+      "total_samples": 85,
+      "correct_predictions": 85,
+      "incorrect_predictions": 0,
+      "accuracy": 1.0,
+      "macro_precision": 1.0,
+      "macro_recall": 1.0,
+      "macro_f1_score": 1.0,
+      "confusion_matrix": {
+        "class_order": [
+          "invalid_image",
+          "valid_cut_test"
+        ],
+        "rows": "ground_truth",
+        "columns": "prediction",
+        "matrix": [
+          [
+            64,
+            0
+          ],
+          [
+            0,
+            21
+          ]
+        ]
+      },
+      "per_class_metrics": {
+        "invalid_image": {
+          "sample_count": 64,
+          "correct": 64,
+          "incorrect": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1_score": 1.0,
+          "false_positive": 0
+        },
+        "valid_cut_test": {
+          "sample_count": 21,
+          "correct": 21,
+          "incorrect": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1_score": 1.0,
+          "false_positive": 0
+        }
+      },
+      "skipped_rows": [],
+      "confidence": {
+        "all": {
+          "count": 85,
+          "mean": 0.9990482352941175,
+          "std": 0.007202231872457081,
+          "min": 0.9331,
+          "p05": 0.9992,
+          "p25": 0.9998,
+          "median": 1.0,
+          "p75": 1.0,
+          "p95": 1.0,
+          "max": 1.0
+        },
+        "correct_predictions": {
+          "count": 85,
+          "mean": 0.9990482352941175,
+          "std": 0.007202231872457081,
+          "min": 0.9331,
+          "p05": 0.9992,
+          "p25": 0.9998,
+          "median": 1.0,
+          "p75": 1.0,
+          "p95": 1.0,
+          "max": 1.0
+        },
+        "incorrect_predictions": {
+          "count": 0
+        },
+        "bins_0_to_1": {
+          "0.0": 0,
+          "0.1": 0,
+          "0.2": 0,
+          "0.3": 0,
+          "0.4": 0,
+          "0.5": 0,
+          "0.6": 0,
+          "0.7": 0,
+          "0.8": 0,
+          "0.9": 38,
+          "1.0": 47
+        },
+        "high_confidence_incorrect_ge_0_90": 0,
+        "high_confidence_incorrect_ge_0_80": 0,
+        "low_confidence_lt_0_60": 0,
+        "per_class_mean_confidence": {
+          "invalid_image": 0.9987765625,
+          "valid_cut_test": 0.9998761904761905
+        }
+      }
+    },
+    "timing_seconds": {
+      "sample_count": 85,
+      "mean": 0.0065112141173278145,
+      "total": 0.5534531999728642
+    },
+    "rows": [
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00001.jpg",
+        "file_name": "00001.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00002.jpg",
+        "file_name": "00002.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00003.jpg",
+        "file_name": "00003.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9994,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00004.jpg",
+        "file_name": "00004.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9993,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00005.jpg",
+        "file_name": "00005.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00006.jpg",
+        "file_name": "00006.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00007.jpg",
+        "file_name": "00007.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00008.jpg",
+        "file_name": "00008.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9993,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00009.jpg",
+        "file_name": "00009.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00010.jpg",
+        "file_name": "00010.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9998,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00011.jpg",
+        "file_name": "00011.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00012.jpg",
+        "file_name": "00012.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00013.jpg",
+        "file_name": "00013.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00014.jpg",
+        "file_name": "00014.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00015.jpg",
+        "file_name": "00015.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9992,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00016.jpg",
+        "file_name": "00016.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9998,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00017.jpg",
+        "file_name": "00017.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00018.jpg",
+        "file_name": "00018.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00019.jpg",
+        "file_name": "00019.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00020.jpg",
+        "file_name": "00020.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00021.jpg",
+        "file_name": "00021.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00022.jpg",
+        "file_name": "00022.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00023.jpg",
+        "file_name": "00023.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00024.jpg",
+        "file_name": "00024.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9996,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00025.jpg",
+        "file_name": "00025.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00026.jpg",
+        "file_name": "00026.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00027.jpg",
+        "file_name": "00027.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00028.jpg",
+        "file_name": "00028.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9996,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00029.jpg",
+        "file_name": "00029.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00030.jpg",
+        "file_name": "00030.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9981,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00031.jpg",
+        "file_name": "00031.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9331,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00032.jpg",
+        "file_name": "00032.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00033.jpg",
+        "file_name": "00033.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9989,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00034.jpg",
+        "file_name": "00034.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9995,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00035.jpg",
+        "file_name": "00035.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9997,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00036.jpg",
+        "file_name": "00036.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00037.jpg",
+        "file_name": "00037.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00038.jpg",
+        "file_name": "00038.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00039.jpg",
+        "file_name": "00039.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00040.jpg",
+        "file_name": "00040.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00041.jpg",
+        "file_name": "00041.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00042.jpg",
+        "file_name": "00042.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00043.jpg",
+        "file_name": "00043.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00044.jpg",
+        "file_name": "00044.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00045.jpg",
+        "file_name": "00045.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9989,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00046.jpg",
+        "file_name": "00046.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00047.jpg",
+        "file_name": "00047.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00048.jpg",
+        "file_name": "00048.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00049.jpg",
+        "file_name": "00049.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9992,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00050.jpg",
+        "file_name": "00050.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00051.jpg",
+        "file_name": "00051.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9998,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00052.jpg",
+        "file_name": "00052.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00053.jpg",
+        "file_name": "00053.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00054.jpg",
+        "file_name": "00054.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00055.jpg",
+        "file_name": "00055.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00056.jpg",
+        "file_name": "00056.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00057.jpg",
+        "file_name": "00057.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00058.jpg",
+        "file_name": "00058.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00059.jpg",
+        "file_name": "00059.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9997,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00060.jpg",
+        "file_name": "00060.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00061.jpg",
+        "file_name": "00061.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00062.jpg",
+        "file_name": "00062.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9995,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00063.jpg",
+        "file_name": "00063.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\invalid_image\\00064.jpg",
+        "file_name": "00064.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\valid_cut_test\\00001.jpg",
+        "file_name": "00001.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\valid_cut_test\\00002.jpg",
+        "file_name": "00002.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 0.9997,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\valid_cut_test\\00003.jpg",
+        "file_name": "00003.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 0.9997,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\valid_cut_test\\00004.jpg",
+        "file_name": "00004.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 0.9998,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\valid_cut_test\\00005.jpg",
+        "file_name": "00005.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\valid_cut_test\\00006.jpg",
+        "file_name": "00006.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 0.9998,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\valid_cut_test\\00007.jpg",
+        "file_name": "00007.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\valid_cut_test\\00008.jpg",
+        "file_name": "00008.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\valid_cut_test\\00009.jpg",
+        "file_name": "00009.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\valid_cut_test\\00010.jpg",
+        "file_name": "00010.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\valid_cut_test\\00011.jpg",
+        "file_name": "00011.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 0.9996,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\valid_cut_test\\00012.jpg",
+        "file_name": "00012.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 0.9996,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\valid_cut_test\\00013.jpg",
+        "file_name": "00013.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\valid_cut_test\\00014.jpg",
+        "file_name": "00014.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\valid_cut_test\\00015.jpg",
+        "file_name": "00015.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\valid_cut_test\\00016.jpg",
+        "file_name": "00016.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\valid_cut_test\\00017.jpg",
+        "file_name": "00017.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\valid_cut_test\\00018.jpg",
+        "file_name": "00018.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 0.9998,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\valid_cut_test\\00019.jpg",
+        "file_name": "00019.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\valid_cut_test\\00020.jpg",
+        "file_name": "00020.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\validator_dataset\\valid\\valid_cut_test\\00021.jpg",
+        "file_name": "00021.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      }
+    ]
+  },
+  "external_validation": {
+    "root": "cnn_service\\external_validation",
+    "images": 61,
+    "errors": [],
+    "metrics": {
+      "total_samples": 61,
+      "correct_predictions": 61,
+      "incorrect_predictions": 0,
+      "accuracy": 1.0,
+      "macro_precision": 1.0,
+      "macro_recall": 1.0,
+      "macro_f1_score": 1.0,
+      "confusion_matrix": {
+        "class_order": [
+          "invalid_image",
+          "valid_cut_test"
+        ],
+        "rows": "ground_truth",
+        "columns": "prediction",
+        "matrix": [
+          [
+            31,
+            0
+          ],
+          [
+            0,
+            30
+          ]
+        ]
+      },
+      "per_class_metrics": {
+        "invalid_image": {
+          "sample_count": 31,
+          "correct": 31,
+          "incorrect": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1_score": 1.0,
+          "false_positive": 0
+        },
+        "valid_cut_test": {
+          "sample_count": 30,
+          "correct": 30,
+          "incorrect": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1_score": 1.0,
+          "false_positive": 0
+        }
+      },
+      "skipped_rows": [],
+      "confidence": {
+        "all": {
+          "count": 61,
+          "mean": 0.9982557377049179,
+          "std": 0.005103952971100079,
+          "min": 0.9775,
+          "p05": 0.9863,
+          "p25": 0.9996,
+          "median": 0.9999,
+          "p75": 1.0,
+          "p95": 1.0,
+          "max": 1.0
+        },
+        "correct_predictions": {
+          "count": 61,
+          "mean": 0.9982557377049179,
+          "std": 0.005103952971100079,
+          "min": 0.9775,
+          "p05": 0.9863,
+          "p25": 0.9996,
+          "median": 0.9999,
+          "p75": 1.0,
+          "p95": 1.0,
+          "max": 1.0
+        },
+        "incorrect_predictions": {
+          "count": 0
+        },
+        "bins_0_to_1": {
+          "0.0": 0,
+          "0.1": 0,
+          "0.2": 0,
+          "0.3": 0,
+          "0.4": 0,
+          "0.5": 0,
+          "0.6": 0,
+          "0.7": 0,
+          "0.8": 0,
+          "0.9": 32,
+          "1.0": 29
+        },
+        "high_confidence_incorrect_ge_0_90": 0,
+        "high_confidence_incorrect_ge_0_80": 0,
+        "low_confidence_lt_0_60": 0,
+        "per_class_mean_confidence": {
+          "invalid_image": 0.9970709677419355,
+          "valid_cut_test": 0.99948
+        }
+      }
+    },
+    "timing_seconds": {
+      "sample_count": 61,
+      "mean": 0.06725100163927637,
+      "total": 4.102311099995859
+    },
+    "rows": [
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\external_validation\\invalid_image\\animal_001.jpg",
+        "file_name": "animal_001.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9993,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "1000x800"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\external_validation\\invalid_image\\animal_002.jpg",
+        "file_name": "animal_002.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9995,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "3000x3751"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\external_validation\\invalid_image\\animal_007.jpg",
+        "file_name": "animal_007.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "3000x2250"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\external_validation\\invalid_image\\animal_016.jpg",
+        "file_name": "animal_016.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9996,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "1280x853"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\external_validation\\invalid_image\\animal_018.jpg",
+        "file_name": "animal_018.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9998,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "1242x828"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\external_validation\\invalid_image\\animal_020.jpg",
+        "file_name": "animal_020.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9996,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "500x375"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\external_validation\\invalid_image\\face_001.jpg",
+        "file_name": "face_001.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "AVIF",
+        "dimensions": "687x1030"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\external_validation\\invalid_image\\face_013.jpg",
+        "file_name": "face_013.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "AVIF",
+        "dimensions": "726x989"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\external_validation\\invalid_image\\face_017.jpg",
+        "file_name": "face_017.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "AVIF",
+        "dimensions": "687x1031"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\external_validation\\invalid_image\\face_018.jpg",
+        "file_name": "face_018.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "AVIF",
+        "dimensions": "687x1030"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\external_validation\\invalid_image\\face_020.jpg",
+        "file_name": "face_020.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "AVIF",
+        "dimensions": "687x1030"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\external_validation\\invalid_image\\food_001.jpg",
+        "file_name": "food_001.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "5171x3447"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\external_validation\\invalid_image\\food_014.jpg",
+        "file_name": "food_014.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "6240x4160"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\external_validation\\invalid_image\\food_017.jpg",
+        "file_name": "food_017.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9891,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "1200x800"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\external_validation\\invalid_image\\food_021.jpg",
+        "file_name": "food_021.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "4000x6000"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\external_validation\\invalid_image\\food_026.jpg",
+        "file_name": "food_026.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9778,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "3712x5568"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\external_validation\\invalid_image\\landscape_001.jpg",
+        "file_name": "landscape_001.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9961,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "1200x800"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\external_validation\\invalid_image\\landscape_010.jpg",
+        "file_name": "landscape_010.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9983,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "2047x1464"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\external_validation\\invalid_image\\landscape_016.jpg",
+        "file_name": "landscape_016.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9994,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "1280x854"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\external_validation\\invalid_image\\landscape_021.jpg",
+        "file_name": "landscape_021.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "5824x3883"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\external_validation\\invalid_image\\landscape_024.jpg",
+        "file_name": "landscape_024.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "1600x1067"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\external_validation\\invalid_image\\object_001.jpg",
+        "file_name": "object_001.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "1536x1024"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\external_validation\\invalid_image\\object_002.jpg",
+        "file_name": "object_002.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "2048x1365"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\external_validation\\invalid_image\\object_009.jpg",
+        "file_name": "object_009.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "2048x1365"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\external_validation\\invalid_image\\object_017.jpg",
+        "file_name": "object_017.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.997,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "2048x1367"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\external_validation\\invalid_image\\object_025.jpg",
+        "file_name": "object_025.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "3216x4288"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\external_validation\\invalid_image\\plant_001.jpg",
+        "file_name": "plant_001.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "2048x1536"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\external_validation\\invalid_image\\plant_009.jpg",
+        "file_name": "plant_009.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9791,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "2048x1367"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\external_validation\\invalid_image\\plant_017.jpg",
+        "file_name": "plant_017.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9984,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "6000x4000"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\external_validation\\invalid_image\\plant_022.jpg",
+        "file_name": "plant_022.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9775,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "3500x2333"
+      },
+      {
+        "true_label": "invalid_image",
+        "relative_path": "cnn_service\\external_validation\\invalid_image\\plant_026.jpg",
+        "file_name": "plant_026.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9992,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "3200x2133"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\external_validation\\valid_cut_test\\grano__Fermentado-F406_jpg.rf.5cbdf19dc4d97c86d44f281100ad2e58.jpg",
+        "file_name": "grano__Fermentado-F406_jpg.rf.5cbdf19dc4d97c86d44f281100ad2e58.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "640x640"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\external_validation\\valid_cut_test\\grano__Fermentado-F407_jpg.rf.61636ba7b036a92bc0291c615c482d82.jpg",
+        "file_name": "grano__Fermentado-F407_jpg.rf.61636ba7b036a92bc0291c615c482d82.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "640x640"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\external_validation\\valid_cut_test\\grano__Fermentado-F408_jpg.rf.ba9ee7df23d4eab2ad66afbc3f8a868c.jpg",
+        "file_name": "grano__Fermentado-F408_jpg.rf.ba9ee7df23d4eab2ad66afbc3f8a868c.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "640x640"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\external_validation\\valid_cut_test\\grano__Fermentado-F409_jpg.rf.3d48c7e93b17eea4e6c6042cff8d8ba7.jpg",
+        "file_name": "grano__Fermentado-F409_jpg.rf.3d48c7e93b17eea4e6c6042cff8d8ba7.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "640x640"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\external_validation\\valid_cut_test\\grano__Fermentado-F411_jpg.rf.a63396da55114ea40dce9acc86194770.jpg",
+        "file_name": "grano__Fermentado-F411_jpg.rf.a63396da55114ea40dce9acc86194770.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 0.9998,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "640x640"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\external_validation\\valid_cut_test\\grano__Fermentado-F416_jpg.rf.4e04993131d3c59807836d9567c6a5bb.jpg",
+        "file_name": "grano__Fermentado-F416_jpg.rf.4e04993131d3c59807836d9567c6a5bb.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "640x640"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\external_validation\\valid_cut_test\\grano__Fermentado-F417_jpg.rf.90db13c4fee7c69f9fa6e625dd855b6e.jpg",
+        "file_name": "grano__Fermentado-F417_jpg.rf.90db13c4fee7c69f9fa6e625dd855b6e.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "640x640"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\external_validation\\valid_cut_test\\grano__Fermentado-F418_jpg.rf.0974f83a261a56ed5cf46a127c957d40.jpg",
+        "file_name": "grano__Fermentado-F418_jpg.rf.0974f83a261a56ed5cf46a127c957d40.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "640x640"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\external_validation\\valid_cut_test\\grano__Fermentado-F419_jpg.rf.2838d7f05c100ffb2c136b566244ed94.jpg",
+        "file_name": "grano__Fermentado-F419_jpg.rf.2838d7f05c100ffb2c136b566244ed94.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "640x640"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\external_validation\\valid_cut_test\\grano__Fermentado-F421_jpg.rf.e313ecab8297634f753c987ba4b64a25.jpg",
+        "file_name": "grano__Fermentado-F421_jpg.rf.e313ecab8297634f753c987ba4b64a25.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "640x640"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\external_validation\\valid_cut_test\\grano__Fermentado-F630_jpg.rf.ae70cb4c53769cea6ba2b09ff2a87f9c.jpg",
+        "file_name": "grano__Fermentado-F630_jpg.rf.ae70cb4c53769cea6ba2b09ff2a87f9c.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "640x640"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\external_validation\\valid_cut_test\\grano__Fermentado-F631_jpg.rf.a7326de44aac2ba537924a39264140f7.jpg",
+        "file_name": "grano__Fermentado-F631_jpg.rf.a7326de44aac2ba537924a39264140f7.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "640x640"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\external_validation\\valid_cut_test\\grano__Fermentado-F636_jpg.rf.9bdeeab28050026a64077ae602a361c0.jpg",
+        "file_name": "grano__Fermentado-F636_jpg.rf.9bdeeab28050026a64077ae602a361c0.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "640x640"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\external_validation\\valid_cut_test\\grano__Fermentado-F670_jpg.rf.4247ae6444f4061991ed9d062da5f3b0.jpg",
+        "file_name": "grano__Fermentado-F670_jpg.rf.4247ae6444f4061991ed9d062da5f3b0.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 0.9996,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "640x640"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\external_validation\\valid_cut_test\\grano__Pizarroso-F116_jpg.rf.c5fbaa4d9488634f3aad4441a2417d21.jpg",
+        "file_name": "grano__Pizarroso-F116_jpg.rf.c5fbaa4d9488634f3aad4441a2417d21.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "640x640"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\external_validation\\valid_cut_test\\grano__Pizarroso-F202_jpg.rf.30c68251c0b70f6e9ff269c4a9ff66cc.jpg",
+        "file_name": "grano__Pizarroso-F202_jpg.rf.30c68251c0b70f6e9ff269c4a9ff66cc.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "640x640"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\external_validation\\valid_cut_test\\grano__Pizarroso-F206_jpg.rf.17df348fe17f018b1a67e2d72a184098.jpg",
+        "file_name": "grano__Pizarroso-F206_jpg.rf.17df348fe17f018b1a67e2d72a184098.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "640x640"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\external_validation\\valid_cut_test\\grano__Pizarroso-F207_jpg.rf.a6d86c4c8e9dc92f23dc69d5d43bc5c5.jpg",
+        "file_name": "grano__Pizarroso-F207_jpg.rf.a6d86c4c8e9dc92f23dc69d5d43bc5c5.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 0.9997,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "640x640"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\external_validation\\valid_cut_test\\grano__Pizarroso-F207_jpg.rf.f6254204a5a622ed3b3b94b5f9fb8fab.jpg",
+        "file_name": "grano__Pizarroso-F207_jpg.rf.f6254204a5a622ed3b3b94b5f9fb8fab.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 0.9997,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "640x640"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\external_validation\\valid_cut_test\\grano__Pizarroso-F384_jpg.rf.16835e385fb36892c87f1bbb95bd69d5.jpg",
+        "file_name": "grano__Pizarroso-F384_jpg.rf.16835e385fb36892c87f1bbb95bd69d5.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "640x640"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\external_validation\\valid_cut_test\\grano__Pizarroso-F385_jpg.rf.b362023cb30be7d2eedc38ac8f73c322.jpg",
+        "file_name": "grano__Pizarroso-F385_jpg.rf.b362023cb30be7d2eedc38ac8f73c322.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "640x640"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\external_validation\\valid_cut_test\\grano__Pizarroso-F390_jpg.rf.31bb5246660510de59eb550bb7c69cf0.jpg",
+        "file_name": "grano__Pizarroso-F390_jpg.rf.31bb5246660510de59eb550bb7c69cf0.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "640x640"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\external_validation\\valid_cut_test\\grano__Pizarroso-F391_jpg.rf.f2ebc4d869227eb2447d8c48b62b3661.jpg",
+        "file_name": "grano__Pizarroso-F391_jpg.rf.f2ebc4d869227eb2447d8c48b62b3661.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "640x640"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\external_validation\\valid_cut_test\\grano__Pizarroso-F393_jpg.rf.02c968d61f1238a79cd5dbe14918b6d5.jpg",
+        "file_name": "grano__Pizarroso-F393_jpg.rf.02c968d61f1238a79cd5dbe14918b6d5.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "640x640"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\external_validation\\valid_cut_test\\grano__Pizarroso-F394_jpg.rf.1dffac06a006c4f63206f60eebe4d0dc.jpg",
+        "file_name": "grano__Pizarroso-F394_jpg.rf.1dffac06a006c4f63206f60eebe4d0dc.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "640x640"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\external_validation\\valid_cut_test\\grano__Pizarroso-F402_jpg.rf.67f1f164be0119edeb4a2c9de0168ac7.jpg",
+        "file_name": "grano__Pizarroso-F402_jpg.rf.67f1f164be0119edeb4a2c9de0168ac7.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 0.9999,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "640x640"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\external_validation\\valid_cut_test\\grano__Pizarroso-F404_jpg.rf.c3228f627021929783bd8658e62fc8d5.jpg",
+        "file_name": "grano__Pizarroso-F404_jpg.rf.c3228f627021929783bd8658e62fc8d5.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "640x640"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\external_validation\\valid_cut_test\\grano__Violeta-F373_jpg.rf.48fed0bf339c551da51d92bba158226a.jpg",
+        "file_name": "grano__Violeta-F373_jpg.rf.48fed0bf339c551da51d92bba158226a.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "640x640"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\external_validation\\valid_cut_test\\grano__Violeta-F374_jpg.rf.06f43d751f7a46e59dd68a6bfd1d9fbf.jpg",
+        "file_name": "grano__Violeta-F374_jpg.rf.06f43d751f7a46e59dd68a6bfd1d9fbf.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 1.0,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "640x640"
+      },
+      {
+        "true_label": "valid_cut_test",
+        "relative_path": "cnn_service\\external_validation\\valid_cut_test\\org01__Good_39_det01_jpg.rf.3db57b64929ca75b1050247ec2d3d2e5.jpg",
+        "file_name": "org01__Good_39_det01_jpg.rf.3db57b64929ca75b1050247ec2d3d2e5.jpg",
+        "predicted_class": "valid_cut_test",
+        "confidence": 0.9863,
+        "correct": true,
+        "image_format": "JPEG",
+        "dimensions": "224x224"
+      }
+    ]
+  },
+  "smoke_fixtures": {
+    "root": "frontend\\assets\\images",
+    "images": 14,
+    "errors": [],
+    "metrics": null,
+    "timing_seconds": {
+      "sample_count": 14,
+      "mean": 0.02802944285213016,
+      "total": 0.39241219992982224
+    },
+    "rows": [
+      {
+        "true_label": null,
+        "relative_path": "frontend\\assets\\images\\ashley.jpg",
+        "file_name": "ashley.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9999,
+        "correct": null,
+        "image_format": "JPEG",
+        "dimensions": "1080x1070"
+      },
+      {
+        "true_label": null,
+        "relative_path": "frontend\\assets\\images\\cacao-beans.png",
+        "file_name": "cacao-beans.png",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9981,
+        "correct": null,
+        "image_format": "PNG",
+        "dimensions": "520x372"
+      },
+      {
+        "true_label": null,
+        "relative_path": "frontend\\assets\\images\\cacao-hero.png",
+        "file_name": "cacao-hero.png",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9989,
+        "correct": null,
+        "image_format": "PNG",
+        "dimensions": "1536x1024"
+      },
+      {
+        "true_label": null,
+        "relative_path": "frontend\\assets\\images\\cacao-heroo.png",
+        "file_name": "cacao-heroo.png",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9867,
+        "correct": null,
+        "image_format": "PNG",
+        "dimensions": "1600x901"
+      },
+      {
+        "true_label": null,
+        "relative_path": "frontend\\assets\\images\\cacao-landing-bg.png",
+        "file_name": "cacao-landing-bg.png",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9969,
+        "correct": null,
+        "image_format": "PNG",
+        "dimensions": "1536x1024"
+      },
+      {
+        "true_label": null,
+        "relative_path": "frontend\\assets\\images\\cacaograde-logo-transparent.png",
+        "file_name": "cacaograde-logo-transparent.png",
+        "predicted_class": "invalid_image",
+        "confidence": 0.7167,
+        "correct": null,
+        "image_format": "PNG",
+        "dimensions": "284x318"
+      },
+      {
+        "true_label": null,
+        "relative_path": "frontend\\assets\\images\\cacaograde_app_icon.png",
+        "file_name": "cacaograde_app_icon.png",
+        "predicted_class": "invalid_image",
+        "confidence": 0.7167,
+        "correct": null,
+        "image_format": "PNG",
+        "dimensions": "284x318"
+      },
+      {
+        "true_label": null,
+        "relative_path": "frontend\\assets\\images\\hero-bg.jpg",
+        "file_name": "hero-bg.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9973,
+        "correct": null,
+        "image_format": "JPEG",
+        "dimensions": "1920x1080"
+      },
+      {
+        "true_label": null,
+        "relative_path": "frontend\\assets\\images\\over-fermented.png",
+        "file_name": "over-fermented.png",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9983,
+        "correct": null,
+        "image_format": "JPEG",
+        "dimensions": "948x1024"
+      },
+      {
+        "true_label": null,
+        "relative_path": "frontend\\assets\\images\\partially-fermented.png",
+        "file_name": "partially-fermented.png",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9999,
+        "correct": null,
+        "image_format": "JPEG",
+        "dimensions": "948x1024"
+      },
+      {
+        "true_label": null,
+        "relative_path": "frontend\\assets\\images\\princess.jpg",
+        "file_name": "princess.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9998,
+        "correct": null,
+        "image_format": "JPEG",
+        "dimensions": "713x713"
+      },
+      {
+        "true_label": null,
+        "relative_path": "frontend\\assets\\images\\rico.jpg",
+        "file_name": "rico.jpg",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9999,
+        "correct": null,
+        "image_format": "JPEG",
+        "dimensions": "477x477"
+      },
+      {
+        "true_label": null,
+        "relative_path": "frontend\\assets\\images\\unfermented-cacao.png",
+        "file_name": "unfermented-cacao.png",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9999,
+        "correct": null,
+        "image_format": "JPEG",
+        "dimensions": "948x1024"
+      },
+      {
+        "true_label": null,
+        "relative_path": "frontend\\assets\\images\\well-fermented.png",
+        "file_name": "well-fermented.png",
+        "predicted_class": "invalid_image",
+        "confidence": 0.9977,
+        "correct": null,
+        "image_format": "JPEG",
+        "dimensions": "1024x559"
+      }
+    ]
+  }
+}

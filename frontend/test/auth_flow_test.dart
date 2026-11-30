@@ -123,6 +123,21 @@ Dio buildMockClient({
 
   /// Forces a generic error response from either reset endpoint.
   int resetStatus = 200,
+
+  /// Status for `GET /api/auth/profile` session validation. Default 200.
+  int profileStatus = 200,
+
+  /// User payload for `GET /api/auth/profile`. Defaults to [user] or farmer.
+  Map<String, dynamic>? profileUser,
+
+  /// Optional delay for profile validation to simulate slow/unavailable states.
+  Duration profileDelay = Duration.zero,
+
+  /// When true, profile validation throws a connection error.
+  bool profileUnavailable = false,
+
+  /// Counts profile validation calls.
+  List<int>? profileCalls,
 }) {
   return fakeBackend((request) async {
     const headers = {'content-type': 'application/json'};
@@ -153,6 +168,47 @@ Dio buildMockClient({
         200,
         headers: headers,
       );
+    }
+
+    if (request.url.path == '/api/auth/profile') {
+      profileCalls?.add(profileStatus);
+      if (profileDelay > Duration.zero) {
+        await Future<void>.delayed(profileDelay);
+      }
+      if (profileUnavailable) {
+        throw DioException(
+          requestOptions: RequestOptions(path: request.url.path),
+          type: DioExceptionType.connectionError,
+          message: 'connection error',
+        );
+      }
+      if (request.method == 'GET') {
+        if (profileStatus != 200) {
+          return http.Response(
+            jsonEncode({'detail': 'Session expired or not logged in.'}),
+            profileStatus,
+            headers: headers,
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'status': 'success',
+            'user': profileUser ?? user ?? _farmerJson,
+          }),
+          200,
+          headers: headers,
+        );
+      }
+      if (request.method == 'PUT') {
+        return http.Response(
+          jsonEncode({
+            'status': 'success',
+            'user': profileUser ?? user ?? _farmerJson,
+          }),
+          200,
+          headers: headers,
+        );
+      }
     }
 
     // GET /api/batches/{id} - saved photo and validation for one batch only.
@@ -1300,10 +1356,12 @@ void main() {
     expect(find.text('Dashboard'), findsNothing);
   });
 
-  testWidgets('a stored session goes straight to its dashboard', (
+  testWidgets('valid persisted farmer session is validated before dashboard', (
     tester,
   ) async {
     useWideScreen(tester);
+    final profileCalls = <int>[];
+    CacaoApi.client = buildMockClient(profileCalls: profileCalls);
     await pumpApp(
       tester,
       seedPrefs: {
@@ -1318,8 +1376,246 @@ void main() {
       },
     );
 
+    expect(profileCalls, isNotEmpty);
     expect(find.text('Dashboard'), findsWidgets);
+    expect(find.text('Classify Beans'), findsWidgets);
     expect(find.text('Login'), findsNothing);
+  });
+
+  testWidgets('valid persisted admin session restores admin dashboard', (
+    tester,
+  ) async {
+    useWideScreen(tester);
+    CacaoApi.client = buildMockClient(
+      user: _adminJson,
+      profileUser: _adminJson,
+    );
+    await pumpApp(
+      tester,
+      seedPrefs: {
+        'ACC_auth_user': jsonEncode({
+          'id': '5',
+          'name': 'Cacao Admin',
+          'email': 'admin@example.com',
+          'role': 'Admin',
+          'status': 'Active',
+        }),
+        'cacao_auth_token': 'stored-token',
+      },
+    );
+
+    expect(find.text('Dashboard Overview'), findsWidgets);
+    expect(find.text('User Administration'), findsWidgets);
+    expect(find.text('Login'), findsNothing);
+  });
+
+  testWidgets('invalid persisted session is cleared and stays on landing', (
+    tester,
+  ) async {
+    useWideScreen(tester);
+    CacaoApi.client = buildMockClient(profileStatus: 401);
+    await pumpApp(
+      tester,
+      seedPrefs: {
+        'ACC_auth_user': jsonEncode({
+          'id': '1',
+          'name': 'Rico Respecia',
+          'email': 'rico@example.com',
+          'role': 'Farmer',
+          'status': 'Active',
+        }),
+        'cacao_auth_token': 'stored-token',
+      },
+    );
+
+    expect(find.text('Dashboard'), findsNothing);
+    expect(find.text('Login'), findsWidgets);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('ACC_auth_user'), isNull);
+    expect(prefs.getString('cacao_auth_token'), isNull);
+  });
+
+  testWidgets('expired or revoked session (401) is rejected on startup', (
+    tester,
+  ) async {
+    useWideScreen(tester);
+    CacaoApi.client = buildMockClient(profileStatus: 401);
+    await pumpApp(
+      tester,
+      seedPrefs: {
+        'ACC_auth_user': jsonEncode({
+          'id': '1',
+          'name': 'Rico Respecia',
+          'email': 'rico@example.com',
+          'role': 'Farmer',
+          'status': 'Active',
+        }),
+        'cacao_auth_token': 'expired-token',
+      },
+    );
+
+    expect(find.text('Dashboard'), findsNothing);
+    expect(find.text('Verifying Session'), findsNothing);
+    expect(find.text('Login'), findsWidgets);
+  });
+
+  testWidgets('backend unavailable during restore shows retry and keeps token', (
+    tester,
+  ) async {
+    useWideScreen(tester);
+    CacaoApi.client = buildMockClient(profileUnavailable: true);
+    SharedPreferences.setMockInitialValues({
+      'ACC_auth_user': jsonEncode({
+        'id': '1',
+        'name': 'Rico Respecia',
+        'email': 'rico@example.com',
+        'role': 'Farmer',
+        'status': 'Active',
+      }),
+      'cacao_auth_token': 'stored-token',
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [prefsProvider.overrideWithValue(prefs)],
+        child: const CacaoGradeApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Session Verification Unavailable'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(find.text('Dashboard'), findsNothing);
+    expect(prefs.getString('cacao_auth_token'), 'stored-token');
+    expect(prefs.getString('ACC_auth_user'), isNotNull);
+  });
+
+  testWidgets('startup without persisted token does not call validation', (
+    tester,
+  ) async {
+    useWideScreen(tester);
+    final profileCalls = <int>[];
+    CacaoApi.client = buildMockClient(profileCalls: profileCalls);
+    await pumpApp(tester);
+
+    expect(profileCalls, isEmpty);
+    expect(find.text('Login'), findsWidgets);
+    expect(find.text('Verifying Session'), findsNothing);
+  });
+
+  testWidgets('no dashboard flash before authentication validation completes', (
+    tester,
+  ) async {
+    useWideScreen(tester);
+    CacaoApi.client = buildMockClient(
+      profileDelay: const Duration(milliseconds: 200),
+    );
+    SharedPreferences.setMockInitialValues({
+      'ACC_auth_user': jsonEncode({
+        'id': '1',
+        'name': 'Rico Respecia',
+        'email': 'rico@example.com',
+        'role': 'Farmer',
+        'status': 'Active',
+      }),
+      'cacao_auth_token': 'stored-token',
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [prefsProvider.overrideWithValue(prefs)],
+        child: const CacaoGradeApp(),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.text('Verifying Session'), findsOneWidget);
+    expect(find.text('Dashboard'), findsNothing);
+
+    await tester.pumpAndSettle();
+    expect(find.text('Dashboard'), findsWidgets);
+  });
+
+  testWidgets('login during validation wins over stale restore result', (
+    tester,
+  ) async {
+    useWideScreen(tester);
+    CacaoApi.client = buildMockClient(
+      profileDelay: const Duration(milliseconds: 200),
+      profileStatus: 401,
+    );
+    SharedPreferences.setMockInitialValues({
+      'ACC_auth_user': jsonEncode({
+        'id': '1',
+        'name': 'Old User',
+        'email': 'old@example.com',
+        'role': 'Farmer',
+        'status': 'Active',
+      }),
+      'cacao_auth_token': 'stale-token',
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [prefsProvider.overrideWithValue(prefs)],
+        child: const CacaoGradeApp(),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('Verifying Session'), findsOneWidget);
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(MaterialApp)),
+    );
+    await container.read(authProvider.notifier).signIn(
+          CacaoApi.userFromApi(_adminJson),
+        );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Dashboard Overview'), findsWidgets);
+    expect(find.text('Login'), findsNothing);
+  });
+
+  testWidgets('logout during validation prevents stale session restoration', (
+    tester,
+  ) async {
+    useWideScreen(tester);
+    CacaoApi.client = buildMockClient(
+      profileDelay: const Duration(milliseconds: 200),
+      profileUser: _farmerJson,
+    );
+    SharedPreferences.setMockInitialValues({
+      'ACC_auth_user': jsonEncode({
+        'id': '1',
+        'name': 'Rico Respecia',
+        'email': 'rico@example.com',
+        'role': 'Farmer',
+        'status': 'Active',
+      }),
+      'cacao_auth_token': 'stored-token',
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [prefsProvider.overrideWithValue(prefs)],
+        child: const CacaoGradeApp(),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('Verifying Session'), findsOneWidget);
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(MaterialApp)),
+    );
+    await container.read(authProvider.notifier).signOut();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Dashboard'), findsNothing);
+    expect(find.text('Login'), findsWidgets);
+    expect(prefs.getString('ACC_auth_user'), isNull);
   });
 
   test(

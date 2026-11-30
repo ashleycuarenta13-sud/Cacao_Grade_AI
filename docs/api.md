@@ -13,7 +13,7 @@ Every authenticated route takes `Authorization: Bearer <JWT>`.
 | 1 | Log in | POST | `/api/auth/login` | Public | `{email, password}` | `200 {token, user}` / `401` | [4] |
 | 2 | Get current profile | GET | `/api/auth/profile` | Any authenticated role | JWT header | `200 {user}` / `401` | [14] |
 | 3 | Update profile | PUT | `/api/auth/profile` | Any authenticated role | `{full_name, contact, email}` | `200 {user}` / `400` | [14] |
-| 4 | Submit classification | POST | `/api/classify` | `farmer`, `staff`, `admin` | multipart `file` + `batch_name` + `notes` | `200 {class, confidence, quality_notes, recommendation}` / `422` | [5][10] |
+| 4 | Submit classification | POST | `/api/classify` | `farmer`, `staff`, `admin` | multipart `file` + `batch_name` + `notes` | `200 {class, confidence, quality_notes, recommendation, ai_engine}` / `422` | [5][10] |
 | 5 | List batch history | GET | `/api/batches` | Any authenticated role, filtered by role | `?farmer_id=&start_date=&end_date=` | `200 [batch]` / `401` | [7][15] |
 | 6 | Get batch detail | GET | `/api/batches/{id}` | Owner, `staff`, `admin` | path `id` | `200 {batch, records}` / `404` | [15] |
 
@@ -79,6 +79,23 @@ The 422/502/503 split is the contract the client's retry policy keys off
 failure code; the 5xx codes are the document's "network downtime during upload"
 case from Part I.
 
+`quality_notes` and `recommendation` are text guidance only. They are produced
+by the FastAPI backend with Groq `openai/gpt-oss-20b` when `GROQ_API_KEY` is
+configured, otherwise by the rule-based engine. `ai_engine` is either the Groq
+model id or `rule_based_fallback`. Groq receives CNN classification metadata
+only; it never sees the photo and cannot change `predicted_class` or
+`confidence`.
+
+### 4a. Draft flow used by the Farmer dashboard
+
+`POST /api/analyze` has the same multipart input as `/api/classify`, but saves a
+draft immediately with rule-based notes and returns `draft_id`. The backend then
+generates Groq guidance in the background. The client polls
+`GET /api/analysis-draft/{draft_id}` until `ai_ready` is true, then calls
+`POST /api/submit-analysis` to persist the result without running CNN or AI
+again. If Groq fails or no key is configured, `ai_engine` stays
+`rule_based_fallback` and the same response keys remain available.
+
 ### 5. `GET /api/batches`
 
 Query parameters, as the worksheet names them:
@@ -120,32 +137,8 @@ backwards date ranges answer `400`.
 // 404  no such id
 ```
 
-## Endpoints outside the worksheet
+## Remediation notes (security/deployment)
 
-These come from Activity 2 and remain in use.
-
-| Method | Endpoint | Role | Purpose |
-|---|---|---|---|
-| POST | `/api/auth/register` | Public | Creates an account as `farmer` |
-| GET | `/api/auth/me` | Any authenticated | Same payload as `GET /api/auth/profile`, kept for the existing client |
-| POST | `/api/auth/logout` | Any authenticated | Revokes the JWT through its `jti` |
-| GET | `/api/history` | Any authenticated | Flat classification list |
-| POST | `/api/batches` | `farmer`, `staff`, `admin` | Open an empty batch before a photo exists |
-| DELETE | `/api/batches/{id}` | `staff`, `admin` any; `farmer` own only | `403` for `buyer` / `extension_worker` |
-| GET | `/api/trends` | Any authenticated | Aggregates for the dashboard |
-| GET | `/api/roles` | Any authenticated | The five actors |
-| GET | `/api/admin/users` | `admin` | User table for the admin console |
-| PATCH | `/api/admin/users/{id}` | `admin` | Assign a role; an admin may not demote itself |
-| GET | `/uploads/{name}` | Public | Serves a stored photo (stand-in for a bucket URL) |
-| GET | `/health`, `/api/health` | Public | Liveness + database check |
-
-## Status-code rules
-
-- **Authentication** failures are `401`; **authorization** failures are `403`.
-  The check runs on the *actor* before the row, so a read-only role gets `403`
-  even for an id that does not exist.
-- **Profile and batch-name** validation is `400` (Part D's stated code).
-- **Classification input** is `422` (Part D's stated code).
-- **Unknown id** is `404`.
-- **CNN service trouble** is `502` / `503`, never `4xx`, so the client can tell
-  "retry this later" from "this will never work".
+- **CORS:** Backend and CNN CORS are configured by environment variables (`CACAO_CORS_ORIGINS`, `CACAO_CORS_ORIGIN_REGEX`, `CACAO_CNN_CORS_ORIGINS`). Wildcard origins with credentials are not used.
+- **Uploads:** Classification and profile picture uploads are validated by actual file content (magic bytes + image parsing), restricted to JPG/PNG, and size-limited. Failed classification/analyze uploads are cleaned up when not persisted.
+- **CNN health:** `/health` on the CNN service reports active engine and readiness. Missing/unloadable required CNN model does not report production CNN as ready. Heuristic fallback is only allowed when `CACAO_ALLOW_HEURISTIC_FALLBACK=true` is explicitly set for non-production scenarios.

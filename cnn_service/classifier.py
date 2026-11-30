@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import io
 import math
+import os
 from pathlib import Path
 from typing import Optional
 
@@ -22,14 +23,13 @@ CLASS_LABELS = [
 
 MODEL_DIR = Path(__file__).resolve().parent / "model"
 
-# Load the newly trained v3 model first.
-MODEL_FILES = (
-    "cacao_model.onnx",
-    "cacao_model_v3_candidate.onnx",
-    "cacao_model_v2.onnx",
-    "cacao_model.keras",
-    "cacao_model.h5",
-)
+# Production classifier model. Fallback to heuristic is disabled by default and
+# only allowed for explicitly permitted non-production scenarios.
+REQUIRED_MODEL_FILE = "cacao_model.onnx"
+MODEL_FILES = (REQUIRED_MODEL_FILE,)
+ALLOW_HEURISTIC_FALLBACK = os.getenv(
+    "CACAO_ALLOW_HEURISTIC_FALLBACK", ""
+).strip().lower() in {"1", "true", "yes", "on"}
 
 IMAGE_SIZE = 224
 
@@ -50,49 +50,69 @@ _load_error = ""
 _model_path = ""
 
 
+def _required_model_path() -> Path:
+    return MODEL_DIR / REQUIRED_MODEL_FILE
+
+
 def _try_load() -> None:
-    """Load the first available model in MODEL_FILES."""
+    """Load the intended production CNN model.
+
+    Heuristic fallback is opt-in only for explicitly permitted non-production
+    scenarios. Production/default mode requires the intended CNN model.
+    """
     global _model, _engine, _load_error, _model_path
 
     if _engine is not None:
         return
 
-    for name in MODEL_FILES:
-        path = MODEL_DIR / name
+    path = _required_model_path()
+    if not path.exists():
+        _model = None
+        _model_path = ""
+        if ALLOW_HEURISTIC_FALLBACK:
+            _engine = "heuristic"
+            _load_error = (
+                f"Required CNN model missing: {path.name}. "
+                "Heuristic fallback is explicitly enabled for a non-production scenario."
+            )
+        else:
+            _engine = "unavailable"
+            _load_error = (
+                f"Required CNN model missing: {path.name}. "
+                "Provision the intended ONNX model; heuristic fallback is disabled."
+            )
+        return
 
-        if not path.exists():
-            continue
+    try:
+        import onnxruntime as ort
 
-        try:
-            if path.suffix == ".onnx":
-                import onnxruntime as ort
+        session_options = ort.SessionOptions()
+        session_options.intra_op_num_threads = 1
+        session_options.inter_op_num_threads = 1
+        session_options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
 
-                session_options = ort.SessionOptions()
-                session_options.intra_op_num_threads = 1
-                session_options.inter_op_num_threads = 1
-                session_options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+        _model = ort.InferenceSession(
+            str(path),
+            sess_options=session_options,
+            providers=["CPUExecutionProvider"],
+        )
 
-                _model = ort.InferenceSession(
-                    str(path),
-                    sess_options=session_options,
-                    providers=["CPUExecutionProvider"],
-                )
-            else:
-                from tensorflow import keras
+        _model_path = path.name
+        _engine = "cnn"
+        _load_error = ""
+        return
 
-                _model = keras.models.load_model(path)
-
-            _model_path = path.name
-            _engine = "cnn"
-            _load_error = ""
-            return
-
-        except Exception as exc:
-            _load_error = f"{path.name} could not be loaded: {exc}"
-
-    _model = None
-    _model_path = ""
-    _engine = "heuristic"
+    except Exception as exc:
+        _model = None
+        _model_path = ""
+        _load_error = f"{path.name} could not be loaded: {exc}"
+        if ALLOW_HEURISTIC_FALLBACK:
+            _engine = "heuristic"
+            _load_error += (
+                " Heuristic fallback is explicitly enabled for a non-production scenario."
+            )
+        else:
+            _engine = "unavailable"
 
 
 def status() -> dict:
@@ -101,19 +121,22 @@ def status() -> dict:
 
     if _engine == "cnn":
         detail = f"Trained CNN model loaded: {_model_path}"
+        ready = True
+    elif _engine == "heuristic":
+        detail = _load_error or "Heuristic fallback is explicitly enabled."
+        ready = True
     else:
-        detail = (
-            _load_error
-            or "No trained model could be loaded. "
-            "Using the colour-statistics baseline."
-        )
+        detail = _load_error or "Required CNN model is unavailable."
+        ready = False
 
     return {
-        "ready": _engine is not None,
+        "ready": ready,
         "engine": _engine,
         "model_file": _model_path or None,
         "classes": CLASS_LABELS,
         "detail": detail,
+        "heuristic_fallback_allowed": ALLOW_HEURISTIC_FALLBACK,
+        "required_model_file": REQUIRED_MODEL_FILE,
     }
 
 
@@ -237,8 +260,11 @@ def predict(image_bytes: bytes) -> dict:
 
     if _engine == "cnn":
         label, confidence = _predict_cnn(features["pixels"])
-    else:
+    elif _engine == "heuristic" and ALLOW_HEURISTIC_FALLBACK:
         label, confidence = _predict_heuristic(features)
+    else:
+        detail = _load_error or "Required CNN model is unavailable."
+        raise RuntimeError(detail)
 
     return {
         "predicted_class": label,

@@ -1,0 +1,581 @@
+{
+  "definition": "Incorrect predictions are selected from evaluation_results.csv where the recorded ground truth differs from predicted_class. Confidence is softmax max from the active CNN.",
+  "incorrect_total": 30,
+  "count_ge_0_80": 13,
+  "count_ge_0_90": 5,
+  "confusion_counts_ge_0_80": {
+    "partially_fermented->unfermented": 3,
+    "partially_fermented->well_fermented": 3,
+    "well_fermented->over_fermented": 1,
+    "over_fermented->well_fermented": 6
+  },
+  "confusion_counts_ge_0_90": {
+    "partially_fermented->unfermented": 1,
+    "well_fermented->over_fermented": 1,
+    "over_fermented->well_fermented": 3
+  },
+  "errors_ge_0_80": [
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00028.jpg",
+      "recorded_ground_truth": "well_fermented",
+      "predicted_class": "over_fermented",
+      "confidence": 0.9922129894510124,
+      "confidence_api_rounded": 0.9922,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9027,
+      "validator_accepted": true,
+      "image_format": "JPEG",
+      "dimensions": "224x224",
+      "lightness": 0.4696662127971649,
+      "redness": 0.33874624967575073,
+      "nearest_source_label": "well_fermented",
+      "source_label_agreement": "True",
+      "raw_logits": [
+        -7.1165056228637695,
+        -3.904520034790039,
+        1.2162144184112549,
+        6.069888114929199
+      ],
+      "probabilities": [
+        1.8613449773939955e-06,
+        4.621409881132474e-05,
+        0.007738935105198769,
+        0.9922129894510124
+      ],
+      "possible_factors": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\over_fermented\\00030.jpg",
+      "recorded_ground_truth": "over_fermented",
+      "predicted_class": "well_fermented",
+      "confidence": 0.9901214438372261,
+      "confidence_api_rounded": 0.9901,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9997,
+      "validator_accepted": true,
+      "image_format": "JPEG",
+      "dimensions": "224x224",
+      "lightness": 0.5845913290977478,
+      "redness": 0.37189748883247375,
+      "nearest_source_label": "over_fermented",
+      "source_label_agreement": "True",
+      "raw_logits": [
+        -11.244011878967285,
+        -11.562417030334473,
+        9.285953521728516,
+        4.678492069244385
+      ],
+      "probabilities": [
+        1.2012621112004723e-09,
+        8.73687614278287e-10,
+        0.9901214438372261,
+        0.009878554087824233
+      ],
+      "possible_factors": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\over_fermented\\00044.jpg",
+      "recorded_ground_truth": "over_fermented",
+      "predicted_class": "well_fermented",
+      "confidence": 0.9698715931755748,
+      "confidence_api_rounded": 0.9699,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 1.0,
+      "validator_accepted": true,
+      "image_format": "JPEG",
+      "dimensions": "224x224",
+      "lightness": 0.5841802954673767,
+      "redness": 0.377593070268631,
+      "nearest_source_label": "over_fermented",
+      "source_label_agreement": "True",
+      "raw_logits": [
+        -9.434324264526367,
+        -9.473337173461914,
+        7.774857044219971,
+        4.303159713745117
+      ],
+      "probabilities": [
+        3.257329998026558e-08,
+        3.1326989954553364e-08,
+        0.9698715931755748,
+        0.03012834292413521
+      ],
+      "possible_factors": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\over_fermented\\00090.jpg",
+      "recorded_ground_truth": "over_fermented",
+      "predicted_class": "well_fermented",
+      "confidence": 0.9673547185367041,
+      "confidence_api_rounded": 0.9674,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 1.0,
+      "validator_accepted": true,
+      "image_format": "JPEG",
+      "dimensions": "224x224",
+      "lightness": 0.7367274761199951,
+      "redness": 0.35653799772262573,
+      "nearest_source_label": "over_fermented",
+      "source_label_agreement": "True",
+      "raw_logits": [
+        -6.138906955718994,
+        -5.905364513397217,
+        5.387197494506836,
+        1.9976705312728882
+      ],
+      "probabilities": [
+        9.546896049486366e-06,
+        1.2058363951144764e-05,
+        0.9673547185367041,
+        0.03262367620329538
+      ],
+      "possible_factors": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\partially_fermented\\00065.jpg",
+      "recorded_ground_truth": "partially_fermented",
+      "predicted_class": "unfermented",
+      "confidence": 0.9114564469307103,
+      "confidence_api_rounded": 0.9115,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 1.0,
+      "validator_accepted": true,
+      "image_format": "JPEG",
+      "dimensions": "224x224",
+      "lightness": 0.8259252309799194,
+      "redness": 0.3511054515838623,
+      "nearest_source_label": "partially_fermented",
+      "source_label_agreement": "True",
+      "raw_logits": [
+        3.2370588779449463,
+        0.7868561148643494,
+        -1.5188542604446411,
+        -2.8516440391540527
+      ],
+      "probabilities": [
+        0.9114564469307103,
+        0.07863689946703617,
+        0.007839152059468075,
+        0.0020675015427853174
+      ],
+      "possible_factors": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\over_fermented\\00051.jpg",
+      "recorded_ground_truth": "over_fermented",
+      "predicted_class": "well_fermented",
+      "confidence": 0.8863573503729224,
+      "confidence_api_rounded": 0.8864,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 1.0,
+      "validator_accepted": true,
+      "image_format": "JPEG",
+      "dimensions": "224x224",
+      "lightness": 0.7434780597686768,
+      "redness": 0.3625850975513458,
+      "nearest_source_label": "over_fermented",
+      "source_label_agreement": "True",
+      "raw_logits": [
+        -7.171398162841797,
+        -7.725641250610352,
+        5.864134311676025,
+        3.8100461959838867
+      ],
+      "probabilities": [
+        1.933521600564934e-06,
+        1.1108215936361072e-06,
+        0.8863573503729224,
+        0.11363960528388332
+      ],
+      "possible_factors": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\partially_fermented\\00055.jpg",
+      "recorded_ground_truth": "partially_fermented",
+      "predicted_class": "well_fermented",
+      "confidence": 0.8776759781387723,
+      "confidence_api_rounded": 0.8777,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9997,
+      "validator_accepted": true,
+      "image_format": "JPEG",
+      "dimensions": "224x224",
+      "lightness": 0.7965593934059143,
+      "redness": 0.3533576726913452,
+      "nearest_source_label": "partially_fermented",
+      "source_label_agreement": "True",
+      "raw_logits": [
+        -1.9279216527938843,
+        -0.9383733868598938,
+        2.015392541885376,
+        -0.6751251220703125
+      ],
+      "probabilities": [
+        0.017012753785253094,
+        0.04576463134331495,
+        0.8776759781387723,
+        0.059546636732659634
+      ],
+      "possible_factors": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\over_fermented\\00081.jpg",
+      "recorded_ground_truth": "over_fermented",
+      "predicted_class": "well_fermented",
+      "confidence": 0.8546533836296946,
+      "confidence_api_rounded": 0.8547,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9806,
+      "validator_accepted": true,
+      "image_format": "JPEG",
+      "dimensions": "224x224",
+      "lightness": 0.3318956792354584,
+      "redness": 0.3717283010482788,
+      "nearest_source_label": "over_fermented",
+      "source_label_agreement": "True",
+      "raw_logits": [
+        -11.884864807128906,
+        -6.532655239105225,
+        6.375457763671875,
+        4.60386848449707
+      ],
+      "probabilities": [
+        1.0033043289446034e-08,
+        2.1177162419623163e-06,
+        0.8546533836296946,
+        0.14534448862102026
+      ],
+      "possible_factors": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\partially_fermented\\00014.jpg",
+      "recorded_ground_truth": "partially_fermented",
+      "predicted_class": "well_fermented",
+      "confidence": 0.8405642424715755,
+      "confidence_api_rounded": 0.8406,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9999,
+      "validator_accepted": true,
+      "image_format": "JPEG",
+      "dimensions": "224x224",
+      "lightness": 0.8059300780296326,
+      "redness": 0.38553643226623535,
+      "nearest_source_label": "partially_fermented",
+      "source_label_agreement": "True",
+      "raw_logits": [
+        -3.5184502601623535,
+        0.45841890573501587,
+        2.5232319831848145,
+        -0.28258249163627625
+      ],
+      "probabilities": [
+        0.001998488490767519,
+        0.10661884794726743,
+        0.8405642424715755,
+        0.05081842109038965
+      ],
+      "possible_factors": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\over_fermented\\00068.jpg",
+      "recorded_ground_truth": "over_fermented",
+      "predicted_class": "well_fermented",
+      "confidence": 0.8402804507190448,
+      "confidence_api_rounded": 0.8403,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 1.0,
+      "validator_accepted": true,
+      "image_format": "JPEG",
+      "dimensions": "224x224",
+      "lightness": 0.6951665878295898,
+      "redness": 0.41385501623153687,
+      "nearest_source_label": "over_fermented",
+      "source_label_agreement": "True",
+      "raw_logits": [
+        -3.259018659591675,
+        -0.3651873767375946,
+        2.35432767868042,
+        0.23841559886932373
+      ],
+      "probabilities": [
+        0.003066047791025414,
+        0.05538011811780199,
+        0.8402804507190448,
+        0.10127338337212771
+      ],
+      "possible_factors": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\partially_fermented\\00082.jpg",
+      "recorded_ground_truth": "partially_fermented",
+      "predicted_class": "well_fermented",
+      "confidence": 0.8258337829489074,
+      "confidence_api_rounded": 0.8258,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9999,
+      "validator_accepted": true,
+      "image_format": "JPEG",
+      "dimensions": "224x224",
+      "lightness": 0.7749379277229309,
+      "redness": 0.35592591762542725,
+      "nearest_source_label": "partially_fermented",
+      "source_label_agreement": "True",
+      "raw_logits": [
+        -1.4793192148208618,
+        -0.26564764976501465,
+        1.8445510864257812,
+        -1.0803431272506714
+      ],
+      "probabilities": [
+        0.02974090053178901,
+        0.10010251248773226,
+        0.8258337829489074,
+        0.04432280403157149
+      ],
+      "possible_factors": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\partially_fermented\\00001.jpg",
+      "recorded_ground_truth": "partially_fermented",
+      "predicted_class": "unfermented",
+      "confidence": 0.8209521194516167,
+      "confidence_api_rounded": 0.821,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9999,
+      "validator_accepted": true,
+      "image_format": "JPEG",
+      "dimensions": "224x224",
+      "lightness": 0.6839742064476013,
+      "redness": 0.35644569993019104,
+      "nearest_source_label": "partially_fermented",
+      "source_label_agreement": "True",
+      "raw_logits": [
+        2.8364765644073486,
+        1.2544498443603516,
+        -1.8369739055633545,
+        -2.908195972442627
+      ],
+      "probabilities": [
+        0.8209521194516167,
+        0.16875333084756813,
+        0.007667681729447047,
+        0.002626867971368169
+      ],
+      "possible_factors": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\partially_fermented\\00042.jpg",
+      "recorded_ground_truth": "partially_fermented",
+      "predicted_class": "unfermented",
+      "confidence": 0.8075792817069014,
+      "confidence_api_rounded": 0.8076,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 1.0,
+      "validator_accepted": true,
+      "image_format": "JPEG",
+      "dimensions": "224x224",
+      "lightness": 0.8511278629302979,
+      "redness": 0.3557891547679901,
+      "nearest_source_label": "partially_fermented",
+      "source_label_agreement": "True",
+      "raw_logits": [
+        3.1553146839141846,
+        1.6890374422073364,
+        -2.0081300735473633,
+        -3.1851258277893066
+      ],
+      "probabilities": [
+        0.8075792817069014,
+        0.18637559960026442,
+        0.00462093226868796,
+        0.0014241864241463823
+      ],
+      "possible_factors": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    }
+  ],
+  "errors_ge_0_90": [
+    {
+      "image": "cnn_service\\dataset\\test\\well_fermented\\00028.jpg",
+      "recorded_ground_truth": "well_fermented",
+      "predicted_class": "over_fermented",
+      "confidence": 0.9922129894510124,
+      "confidence_api_rounded": 0.9922,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9027,
+      "validator_accepted": true,
+      "image_format": "JPEG",
+      "dimensions": "224x224",
+      "lightness": 0.4696662127971649,
+      "redness": 0.33874624967575073,
+      "nearest_source_label": "well_fermented",
+      "source_label_agreement": "True",
+      "raw_logits": [
+        -7.1165056228637695,
+        -3.904520034790039,
+        1.2162144184112549,
+        6.069888114929199
+      ],
+      "probabilities": [
+        1.8613449773939955e-06,
+        4.621409881132474e-05,
+        0.007738935105198769,
+        0.9922129894510124
+      ],
+      "possible_factors": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\over_fermented\\00030.jpg",
+      "recorded_ground_truth": "over_fermented",
+      "predicted_class": "well_fermented",
+      "confidence": 0.9901214438372261,
+      "confidence_api_rounded": 0.9901,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 0.9997,
+      "validator_accepted": true,
+      "image_format": "JPEG",
+      "dimensions": "224x224",
+      "lightness": 0.5845913290977478,
+      "redness": 0.37189748883247375,
+      "nearest_source_label": "over_fermented",
+      "source_label_agreement": "True",
+      "raw_logits": [
+        -11.244011878967285,
+        -11.562417030334473,
+        9.285953521728516,
+        4.678492069244385
+      ],
+      "probabilities": [
+        1.2012621112004723e-09,
+        8.73687614278287e-10,
+        0.9901214438372261,
+        0.009878554087824233
+      ],
+      "possible_factors": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\over_fermented\\00044.jpg",
+      "recorded_ground_truth": "over_fermented",
+      "predicted_class": "well_fermented",
+      "confidence": 0.9698715931755748,
+      "confidence_api_rounded": 0.9699,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 1.0,
+      "validator_accepted": true,
+      "image_format": "JPEG",
+      "dimensions": "224x224",
+      "lightness": 0.5841802954673767,
+      "redness": 0.377593070268631,
+      "nearest_source_label": "over_fermented",
+      "source_label_agreement": "True",
+      "raw_logits": [
+        -9.434324264526367,
+        -9.473337173461914,
+        7.774857044219971,
+        4.303159713745117
+      ],
+      "probabilities": [
+        3.257329998026558e-08,
+        3.1326989954553364e-08,
+        0.9698715931755748,
+        0.03012834292413521
+      ],
+      "possible_factors": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\over_fermented\\00090.jpg",
+      "recorded_ground_truth": "over_fermented",
+      "predicted_class": "well_fermented",
+      "confidence": 0.9673547185367041,
+      "confidence_api_rounded": 0.9674,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 1.0,
+      "validator_accepted": true,
+      "image_format": "JPEG",
+      "dimensions": "224x224",
+      "lightness": 0.7367274761199951,
+      "redness": 0.35653799772262573,
+      "nearest_source_label": "over_fermented",
+      "source_label_agreement": "True",
+      "raw_logits": [
+        -6.138906955718994,
+        -5.905364513397217,
+        5.387197494506836,
+        1.9976705312728882
+      ],
+      "probabilities": [
+        9.546896049486366e-06,
+        1.2058363951144764e-05,
+        0.9673547185367041,
+        0.03262367620329538
+      ],
+      "possible_factors": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    },
+    {
+      "image": "cnn_service\\dataset\\test\\partially_fermented\\00065.jpg",
+      "recorded_ground_truth": "partially_fermented",
+      "predicted_class": "unfermented",
+      "confidence": 0.9114564469307103,
+      "confidence_api_rounded": 0.9115,
+      "validator_class": "valid_cut_test",
+      "validator_confidence": 1.0,
+      "validator_accepted": true,
+      "image_format": "JPEG",
+      "dimensions": "224x224",
+      "lightness": 0.8259252309799194,
+      "redness": 0.3511054515838623,
+      "nearest_source_label": "partially_fermented",
+      "source_label_agreement": "True",
+      "raw_logits": [
+        3.2370588779449463,
+        0.7868561148643494,
+        -1.5188542604446411,
+        -2.8516440391540527
+      ],
+      "probabilities": [
+        0.9114564469307103,
+        0.07863689946703617,
+        0.007839152059468075,
+        0.0020675015427853174
+      ],
+      "possible_factors": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only"
+    }
+  ],
+  "validator_behavior": {
+    "accepted_high80": 13,
+    "accepted_high90": 5,
+    "note": "Validator acceptance does not imply classifier correctness."
+  },
+  "contact_sheets": {
+    "ge_0_80": "cnn_service\\evaluation\\near_duplicate_review\\contact_sheets\\high_confidence_errors_ge080_sheet01.png",
+    "ge_0_90": "cnn_service\\evaluation\\near_duplicate_review\\contact_sheets\\high_confidence_errors_ge090_sheet01.png"
+  },
+  "human_visual_review": {
+    "status": "NOT PERFORMED - this environment cannot display images to the reviewer; contact sheets created for human inspection only",
+    "contact_sheets": {
+      "ge_0_80": "cnn_service\\evaluation\\near_duplicate_review\\contact_sheets\\high_confidence_errors_ge080_sheet01.png",
+      "ge_0_90": "cnn_service\\evaluation\\near_duplicate_review\\contact_sheets\\high_confidence_errors_ge090_sheet01.png"
+    }
+  },
+  "data_quality_summary": {
+    "all_errors_224x224": true,
+    "all_errors_source_label_agreement_true": true,
+    "formats": {
+      "JPEG": 30
+    }
+  },
+  "numeric_pattern_summary": {
+    "errors_ge_0_80": {
+      "n": 13,
+      "mean_lightness": 0.683,
+      "mean_redness": 0.365,
+      "mean_confidence": 0.891
+    },
+    "errors_ge_0_90": {
+      "n": 5,
+      "mean_lightness": 0.64,
+      "mean_redness": 0.359,
+      "mean_confidence": 0.966
+    },
+    "interpretation": "No image-quality anomaly is measurable from the recorded metadata; all errors are 224x224 JPEG and all content-matched to the recorded source label."
+  }
+}
