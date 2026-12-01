@@ -285,7 +285,7 @@ Double-click `RUN_FLUTTER.bat` or open another terminal:
 ```powershell
 cd frontend
 flutter pub get
-flutter run -d chrome --dart-define=CACAO_API=http://127.0.0.1:8000
+flutter run -d chrome --web-port=3000 --dart-define=CACAO_API=http://127.0.0.1:8000
 ```
 
 The frontend requires Flutter and Google Chrome.

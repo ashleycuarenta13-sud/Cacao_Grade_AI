@@ -681,6 +681,50 @@ void main() {
     });
   }
 
+  testWidgets('farmer portal keeps its shared cacao background images', (
+    tester,
+  ) async {
+    CacaoApi.client = _fakeApi();
+    final prefs = await _seedPrefs();
+    await _pumpFarmer(tester, prefs: prefs, width: 1280);
+
+    final heroBackground = find.byWidgetPredicate((widget) {
+      if (widget is! Image) return false;
+      final image = widget.image;
+      return image is AssetImage &&
+          image.assetName == 'assets/images/cacao-beans.png';
+    });
+    expect(heroBackground, findsOneWidget);
+
+    final shellBackground = find.byWidgetPredicate((widget) {
+      if (widget is! Container) return false;
+      final decoration = widget.decoration;
+      if (decoration is! BoxDecoration) return false;
+      final image = decoration.image;
+      return image is DecorationImage &&
+          image.image is AssetImage &&
+          (image.image as AssetImage).assetName ==
+              'assets/images/cacao-landing-bg.png';
+    });
+    expect(shellBackground, findsOneWidget);
+
+    // The same shell background must stay behind every Farmer destination.
+    for (final tab in const [
+      (label: 'Classify Beans', icon: Icons.photo_camera_outlined),
+      (label: 'Batch History', icon: Icons.inventory_2_outlined),
+      (label: 'Report an Issue', icon: Icons.report_problem_outlined),
+      (label: 'Account Settings', icon: Icons.person_outline),
+    ]) {
+      await _tapFarmerNav(
+        tester,
+        label: tab.label,
+        icon: tab.icon,
+        width: 1280,
+      );
+      expect(shellBackground, findsOneWidget);
+    }
+  });
+
   testWidgets('dashboard shows a compact own-reports summary', (tester) async {
     CacaoApi.client = _fakeApi(reportRows: _reportRows);
     final prefs = await _seedPrefs();
@@ -1387,6 +1431,88 @@ void main() {
     expect(await notifier.flush(), 1);
     expect(classifyCalls, hasLength(1));
     expect(container.read(pendingUploadsProvider), isEmpty);
+  });
+
+  test('switching farmers drops the previous dashboard cache', () async {
+    const headers = {'content-type': 'application/json'};
+    var batchRequests = 0;
+
+    CacaoApi.client = fakeBackend((request) async {
+      final token = request.headers['authorization'];
+      final isSecondFarmer = token == 'Bearer token-b';
+
+      if (request.method == 'GET' && request.url.path == '/api/batches') {
+        batchRequests++;
+        final rows = isSecondFarmer ? <Map<String, dynamic>>[] : _batchRows;
+        return http.Response(
+          jsonEncode({
+            'status': 'success',
+            'count': rows.length,
+            'scope': 'own',
+            'data': rows,
+          }),
+          200,
+          headers: headers,
+        );
+      }
+
+      if (request.method == 'GET' && request.url.path == '/api/trends') {
+        return http.Response(
+          jsonEncode({
+            'status': 'success',
+            'scope': 'own',
+            'total_records': isSecondFarmer ? 0 : 3,
+            'total_batches': isSecondFarmer ? 0 : 2,
+            'average_confidence': isSecondFarmer ? 0.0 : 0.767,
+            'stages': const <Map<String, dynamic>>[],
+          }),
+          200,
+          headers: headers,
+        );
+      }
+
+      if (request.method == 'GET' &&
+          request.url.path == '/api/reports/issues') {
+        return http.Response(
+          jsonEncode({
+            'status': 'success',
+            'count': 0,
+            'data': const <Map<String, dynamic>>[],
+          }),
+          200,
+          headers: headers,
+        );
+      }
+
+      return http.Response(
+        jsonEncode({'detail': 'Not found: ${request.url.path}'}),
+        404,
+        headers: headers,
+      );
+    });
+
+    final prefs = await _seedPrefs(token: 'token-a');
+    final container = ProviderContainer(
+      overrides: [prefsProvider.overrideWithValue(prefs)],
+    );
+    addTearDown(container.dispose);
+
+    expect(await container.read(serverBatchesProvider.future), isNotEmpty);
+    expect(await container.read(trendsProvider.future), isNotEmpty);
+    expect(batchRequests, 1);
+
+    // The same running app signs in as another Farmer. Cached server responses
+    // belong to the previous account and must not be shown to this one.
+    await prefs.setString('cacao_auth_token', 'token-b');
+    await container.read(authProvider.notifier).signIn(_otherFarmer);
+
+    expect(await container.read(serverBatchesProvider.future), isEmpty);
+    expect(
+      await container.read(trendsProvider.future),
+      containsPair('total_batches', 0),
+    );
+    expect(await container.read(myIssueReportsProvider.future), isEmpty);
+    expect(batchRequests, 2);
   });
 
   testWidgets(

@@ -46,6 +46,6 @@ echo   Press CTRL + C to stop.
 echo ==================================================
 echo.
 
-flutter run -d chrome --dart-define=CACAO_API=https://127.0.0.1:8000
+flutter run -d chrome --web-port=3000 --dart-define=CACAO_API=https://127.0.0.1:8000
 
 pause

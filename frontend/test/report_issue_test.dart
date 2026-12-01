@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:cacao/models/models.dart';
+import 'package:cacao/providers/state.dart';
 import 'package:cacao/screens/report/report_form_screen.dart';
 import 'package:cacao/services/api_service.dart';
 import 'package:flutter/material.dart';
@@ -52,10 +53,14 @@ Future<void> _pumpReport(WidgetTester tester, {double width = 1200}) async {
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
 
-  // The screen watches myIssueReportsProvider, so it needs a scope even when
-  // tested outside the full app.
+  // The screen watches myIssueReportsProvider, which keys its cache on the
+  // signed-in account, so the test supplies the same preferences the app does.
+  final prefs = await SharedPreferences.getInstance();
   await tester.pumpWidget(
-    const ProviderScope(child: MaterialApp(home: ReportFormScreen())),
+    ProviderScope(
+      overrides: [prefsProvider.overrideWithValue(prefs)],
+      child: const MaterialApp(home: ReportFormScreen()),
+    ),
   );
   await tester.pumpAndSettle();
 }
@@ -86,6 +91,13 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({
       'cacao_auth_token': 'farmer-test-token',
+      'ACC_auth_user': jsonEncode(
+        const AppUser(
+          id: '7',
+          name: 'Test Farmer',
+          email: 'farmer@example.com',
+        ).toJson(),
+      ),
     });
   });
 

@@ -358,9 +358,10 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
     final main = Container(
       decoration: BoxDecoration(
         color: p.background,
-        // Keep the agricultural identity, but wash the image with a strong
-        // cream veil in the admin workspace so cards, tables, and text stay
-        // the visual focus. Other portals keep their existing treatment.
+        // Keep the agricultural identity, but fade the photograph behind a
+        // translucent cream veil so the farm imagery stays visible without
+        // competing with the dashboard content. Admin uses a stronger wash;
+        // dark themes keep a deep wash so light text stays readable.
         image: DecorationImage(
           image: const AssetImage('assets/images/cacao-landing-bg.png'),
           fit: BoxFit.cover,
@@ -371,11 +372,13 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
                       : p.cocoa
                       ? const Color(0xB01D0E09)
                       : const Color(0xEBFBF8F2))
+                // Farmer light mode gets a soft cream veil so the cacao farm
+                // photo remains subtly visible across every Farmer screen.
                 : (dark
                       ? const Color(0x8517110E)
                       : p.cocoa
                       ? const Color(0xB01D0E09)
-                      : const Color(0x90FBF6EF)),
+                      : const Color(0xB0FBF6EF)),
             BlendMode.srcOver,
           ),
         ),

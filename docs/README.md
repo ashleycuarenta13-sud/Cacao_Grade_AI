@@ -55,6 +55,35 @@ flutter run -d chrome --dart-define=CACAO_API=http://127.0.0.1:8000
 
 Test/tooling variables: `CACAO_API`, `CACAO_CNN`, `CACAO_CA` for backend e2e tests.
 
+## Google Sign-In setup
+
+The backend verifies the ID token returned by Google before it creates or
+returns a CacaoGrade account. The OAuth Web client ID must be configured on
+both sides:
+
+1. In Google Cloud Console, select (or create) the project and configure the
+   OAuth consent screen.
+2. Create an OAuth 2.0 Client ID with application type **Web application**.
+3. Add these origins under **Authorized JavaScript origins** for local dev:
+   - `http://localhost:3000`
+   - `http://127.0.0.1:3000`
+
+   The Google Identity Services button flow used by this app returns the ID
+   token directly, so **no Authorized redirect URI is required**.
+4. Put the same client ID in the repository-root `.env`:
+   `GOOGLE_CLIENT_ID=<web-client-id>`, and keep it in sync with the Flutter web
+   configuration (`frontend/web/index.html` and `_googleWebClientId` in
+   `frontend/lib/screens/auth/auth_dialog.dart`).
+5. Restart the backend after editing `.env`; `envfile.load_env()` reads it once
+   at startup and never overwrites variables already set by the process.
+6. Run the web client on the fixed local port above:
+   `flutter run -d chrome --web-port=3000`
+   (`RUN_FLUTTER.bat` already pins port 3000).
+
+If `GOOGLE_CLIENT_ID` is empty, `POST /api/auth/google` returns
+`500 Google sign-in is not configured on the server.` instead of accepting an
+unverified token.
+
 ## CNN deployment note
 
 The CNN service requires the intended production model files:

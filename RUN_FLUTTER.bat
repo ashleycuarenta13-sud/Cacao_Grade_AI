@@ -33,6 +33,6 @@ echo   Press CTRL + C to stop.
 echo ==================================================
 echo.
 
-flutter run -d chrome
+flutter run -d chrome --web-port=3000
 
 pause

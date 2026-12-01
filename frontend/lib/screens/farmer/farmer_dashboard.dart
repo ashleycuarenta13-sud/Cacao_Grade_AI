@@ -407,6 +407,7 @@ class _Overview extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final p = Pal.of(context);
     final batchesAsync = ref.watch(serverBatchesProvider);
     final trendsAsync = ref.watch(trendsProvider);
     final reportsAsync = ref.watch(myIssueReportsProvider);
@@ -545,15 +546,15 @@ class _Overview extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Container(
-          // A full-width constraint stops the stacked hero from shrinking to
-          // its content and leaving the background uncovered on wide layouts.
+          // A full-width constraint stops the stacked summary from shrinking
+          // to its content and leaving the card background uncovered.
           width: double.infinity,
-          // The hero must grow with its content on phone-width layouts; a
-          // fixed 245px height overflowed the wrapped buttons and copy.
+          // The card grows with its content on phone-width layouts; a fixed
+          // height overflowed the wrapped buttons and copy.
           constraints: const BoxConstraints(minHeight: 245),
           decoration: BoxDecoration(
             color: AppColors.brown900,
-            borderRadius: BorderRadius.circular(22),
+            borderRadius: BorderRadius.circular(FarmerRadius.card),
             boxShadow: [
               BoxShadow(
                 color: AppColors.brown950.withValues(alpha: 0.18),
@@ -563,11 +564,12 @@ class _Overview extends ConsumerWidget {
             ],
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(22),
+            borderRadius: BorderRadius.circular(FarmerRadius.card),
             child: Stack(
               // Background layers fill whatever height the hero content needs.
               alignment: Alignment.centerLeft,
               children: [
+                // Full hero background image; cover crops instead of stretching.
                 Positioned.fill(
                   child: Image.asset(
                     'assets/images/cacao-beans.png',
@@ -575,14 +577,24 @@ class _Overview extends ConsumerWidget {
                     fit: BoxFit.cover,
                   ),
                 ),
-                // A single quiet overlay keeps the photography visible while
-                // preserving contrast for the farmer-facing copy.
+                // The historical hero overlay darkens the left edge for the
+                // copy but stays light enough on the right for the cacao
+                // photograph to remain visible across the card.
                 Positioned.fill(
-                  child: Container(
-                    color: AppColors.brown950.withValues(alpha: 0.84),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.centerLeft,
+                        end: Alignment.centerRight,
+                        colors: [
+                          AppColors.brown950.withValues(alpha: 0.90),
+                          AppColors.brown950.withValues(alpha: 0.70),
+                          AppColors.brown950.withValues(alpha: 0.35),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
-
                 LayoutBuilder(
                   builder: (context, heroBox) {
                     final heroPadding = heroBox.maxWidth < 480 ? 20.0 : 28.0;
@@ -600,7 +612,7 @@ class _Overview extends ConsumerWidget {
                                   fontSize: 10,
                                   letterSpacing: 0.7,
                                   fontWeight: FontWeight.w800,
-                                  color: Color(0xFFD2BCA8),
+                                  color: Colors.white70,
                                 ),
                               ),
                             ),
@@ -610,7 +622,7 @@ class _Overview extends ConsumerWidget {
                               style: const TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w900,
-                                color: AppColors.cream,
+                                color: Colors.white,
                               ),
                             ),
                           ],
@@ -622,40 +634,71 @@ class _Overview extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const Text(
-                          'CACAO QUALITY MANAGEMENT',
-                          style: TextStyle(
-                            fontSize: 10,
-                            letterSpacing: 1.4,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.gold,
-                          ),
+                        Row(
+                          children: [
+                            Container(
+                              width: 30,
+                              height: 30,
+                              decoration: BoxDecoration(
+                                color: AppColors.gold.withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(
+                                  FarmerRadius.control,
+                                ),
+                              ),
+                              child: const Icon(
+                                Icons.agriculture_outlined,
+                                size: 17,
+                                color: AppColors.gold,
+                              ),
+                            ),
+                            const SizedBox(width: FarmerSpacing.md),
+                            Expanded(
+                              child: Text(
+                                'CACAO QUALITY MANAGEMENT',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  letterSpacing: 1.2,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.gold,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: FarmerSpacing.lg),
                         Text(
                           '${_greeting()}, ${user.name.trim().isEmpty ? 'Farmer' : user.name.trim()}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            fontSize: 21,
+                            fontSize: 22,
                             letterSpacing: 0.2,
                             fontWeight: FontWeight.w800,
-                            color: AppColors.cream,
+                            color: AppColors.gold,
                             height: 1.25,
                           ),
                         ),
-                        const SizedBox(height: 7),
-                        const SizedBox(
+                        const SizedBox(height: FarmerSpacing.sm + 2),
+                        Container(
                           width: 42,
-                          child: Divider(thickness: 3, color: AppColors.gold),
+                          height: 3,
+                          decoration: BoxDecoration(
+                            color: AppColors.gold,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
                         ),
-                        const SizedBox(height: 5),
-                        const Text(
+                        const SizedBox(height: FarmerSpacing.md),
+                        Text(
                           'Monitor your cacao batches and track their fermentation quality.',
-                          style: TextStyle(
-                            color: Color(0xFFD2BCA8),
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 13,
                             height: 1.45,
                           ),
                         ),
-                        const SizedBox(height: 18),
+                        const SizedBox(height: FarmerSpacing.lg),
                         Wrap(
                           spacing: 10,
                           runSpacing: 10,
@@ -666,15 +709,27 @@ class _Overview extends ConsumerWidget {
                               icon: Icons.add_a_photo_outlined,
                               onPressed: () => goTo(1),
                             ),
-                            TextButton.icon(
+                            OutlinedButton.icon(
                               onPressed: () => goTo(3),
                               icon: const Icon(
                                 Icons.report_problem_outlined,
                                 size: 17,
                               ),
                               label: const Text('Report an Issue'),
-                              style: TextButton.styleFrom(
-                                foregroundColor: AppColors.cream,
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.white,
+                                side: BorderSide(
+                                  color: Colors.white.withValues(alpha: 0.45),
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: FarmerSpacing.lg,
+                                  vertical: 14,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(
+                                    FarmerRadius.inner,
+                                  ),
+                                ),
                               ),
                             ),
                           ],
@@ -701,12 +756,12 @@ class _Overview extends ConsumerWidget {
                             width: 230,
                             padding: const EdgeInsets.all(FarmerSpacing.lg),
                             decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.07),
+                              color: Colors.white.withValues(alpha: 0.10),
                               borderRadius: BorderRadius.circular(
                                 FarmerRadius.inner,
                               ),
                               border: Border.all(
-                                color: AppColors.gold.withValues(alpha: 0.35),
+                                color: Colors.white.withValues(alpha: 0.22),
                               ),
                             ),
                             child: Column(
@@ -749,9 +804,43 @@ class _Overview extends ConsumerWidget {
 
         const SizedBox(height: FarmerSpacing.section),
 
-        const SectionHeading(
-          title: 'My Overview',
-          subtitle: 'Personal summary of your own cacao records.',
+        Padding(
+          padding: const EdgeInsets.only(bottom: FarmerSpacing.lg),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 4,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: p.accent,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+              const SizedBox(width: FarmerSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'My Overview',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        color: p.text,
+                        height: 1.2,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Personal summary of your own cacao records.',
+                      style: TextStyle(fontSize: 12, color: p.muted),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
 
         if (batchesAsync.isLoading)
@@ -811,8 +900,9 @@ class _Overview extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: FarmerSpacing.section),
         ],
+
+        const SizedBox(height: FarmerSpacing.section),
 
         dashboardColumns,
       ],
@@ -839,7 +929,7 @@ class _IssueReportsSummaryCard extends StatelessWidget {
     final reports = reportsAsync.value ?? const <IssueReport>[];
 
     return SurfaceCard(
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+      padding: FarmerSpacing.cardPadding,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1015,16 +1105,25 @@ class _WorkspaceKpiCard extends StatelessWidget {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: 11.5,
+                        letterSpacing: 0.2,
                         fontWeight: FontWeight.w800,
                         color: p.muted,
-                        height: 1.2,
+                        height: 1.3,
                       ),
                     ),
                   ),
                 ),
                 const SizedBox(width: 8),
-                Icon(icon, size: 20, color: p.accent),
+                Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: p.accent.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(FarmerRadius.control),
+                  ),
+                  child: Icon(icon, size: 16, color: p.accent),
+                ),
               ],
             ),
             const SizedBox(height: 6),

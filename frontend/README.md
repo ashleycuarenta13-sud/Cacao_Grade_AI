@@ -46,8 +46,10 @@ farmer's decision — Activity 2, Part E rules out silently losing the photo.
 
 ```bash
 flutter pub get
-flutter run -d chrome
+flutter run -d chrome --web-port=3000
 ```
+
+Keep port 3000: it is the local origin configured for Google Sign-In.
 
 `flutter analyze` and `flutter test` are the quality gates (0 errors / 0 warnings; the full suite passes).
 

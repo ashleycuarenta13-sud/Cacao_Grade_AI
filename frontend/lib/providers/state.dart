@@ -101,7 +101,14 @@ final batchesProvider = NotifierProvider<BatchesNotifier, List<Batch>>(
 /// Replaces the device-local [batchesProvider] for anything the user reads
 /// back: the backend scopes farmers to their own batches and lets admins see
 /// every one.
+///
+/// The account id is a dependency so this cache is discarded whenever a
+/// different account signs in on the same device. Without it Riverpod would
+/// keep serving the previous farmer's rows until a manual refresh.
 final serverBatchesProvider = FutureProvider<List<Batch>>((ref) async {
+  final userId = ref.watch(authProvider.select((user) => user?.id));
+  if (userId == null) return const <Batch>[];
+
   final rows = await CacaoApi.fetchBatches();
   return rows.map(Batch.fromApi).toList();
 });
@@ -109,17 +116,26 @@ final serverBatchesProvider = FutureProvider<List<Batch>>((ref) async {
 /// Dashboard aggregation computed by the backend (`GET /api/trends`): stage
 /// counts, average confidence, and the daily series.
 final trendsProvider = FutureProvider<Map<String, dynamic>>((ref) {
+  final userId = ref.watch(authProvider.select((user) => user?.id));
+  if (userId == null) return const <String, dynamic>{};
+
   return CacaoApi.fetchTrends();
 });
 
 /// Centralized activity logs from PostgreSQL (admins only).
 final adminActivitiesProvider =
     FutureProvider<List<Map<String, dynamic>>>((ref) {
+  final userId = ref.watch(authProvider.select((user) => user?.id));
+  if (userId == null) return const <Map<String, dynamic>>[];
+
   return CacaoApi.fetchAdminActivities();
 });
 
 /// Issue reports owned by the signed-in Farmer (`GET /api/reports/issues`).
 final myIssueReportsProvider = FutureProvider<List<IssueReport>>((ref) async {
+  final userId = ref.watch(authProvider.select((user) => user?.id));
+  if (userId == null) return const <IssueReport>[];
+
   final rows = await CacaoApi.fetchMyIssueReports();
   return rows.map(IssueReport.fromJson).toList();
 });
@@ -128,6 +144,9 @@ final myIssueReportsProvider = FutureProvider<List<IssueReport>>((ref) async {
 final adminIssueReportsProvider = FutureProvider<List<IssueReport>>((
   ref,
 ) async {
+  final userId = ref.watch(authProvider.select((user) => user?.id));
+  if (userId == null) return const <IssueReport>[];
+
   final rows = await CacaoApi.fetchAdminIssueReports();
   return rows.map(IssueReport.fromJson).toList();
 });
@@ -281,7 +300,11 @@ class AuthNotifier extends Notifier<AppUser?> {
           _setStatus(const AuthSessionStatusState.unauthenticated());
           return;
         }
+        final previousId = state?.id;
         state = user;
+        if (previousId != null && previousId != user.id) {
+          _resetAccountScopedData();
+        }
         await prefs.setString(_kAuthUser, jsonEncode(user.toJson()));
         _setStatus(const AuthSessionStatusState.authenticated());
         return;
@@ -297,6 +320,7 @@ class AuthNotifier extends Notifier<AppUser?> {
 
   Future<void> signIn(AppUser user) async {
     _validationGeneration++;
+    _resetAccountScopedData();
     state = user;
     await ref.read(prefsProvider).setString(_kAuthUser, jsonEncode(user.toJson()));
     _setStatus(const AuthSessionStatusState.authenticated());
@@ -326,10 +350,18 @@ class AuthNotifier extends Notifier<AppUser?> {
 
   Future<void> _clearPersistedAuth({required bool clearToken}) async {
     state = null;
+    _resetAccountScopedData();
     await ref.read(prefsProvider).remove(_kAuthUser);
     if (clearToken) {
       await CacaoApi.clearToken();
     }
+  }
+
+  /// Discards device-local data that belongs to the account that was just
+  /// signed out. Server-backed providers watch [authProvider] themselves, so
+  /// Riverpod refetches them for the new account without a manual invalidate.
+  void _resetAccountScopedData() {
+    ref.read(batchesProvider.notifier).clear();
   }
 
   void _setStatus(AuthSessionStatusState next) {

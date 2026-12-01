@@ -40,19 +40,21 @@ def load_env(path: Path = ENV_FILE, *, reload: bool = False) -> dict:
     applied = {}
 
     for raw in path.read_text(encoding="utf-8").splitlines():
-        line = raw.strip()
+        # Strip a BOM some Windows editors leave in front of the first line
+        # instead of dropping that line, so a first-line KEY=VALUE still loads.
+        line = raw.strip().lstrip("\ufeff").strip()
 
-        # Skip blank lines, comments, and BOM-prefixed lines.
-        if not line or line.startswith("#") or line.startswith("\ufeff"):
+        # Skip blank lines and comments.
+        if not line or line.startswith("#"):
             continue
 
         if line.startswith("export "):
             line = line[len("export "):].strip()
 
-        if "=" not in line:
-            continue
+        key, separator, value = line.partition("=")
 
-        key, _, value = line.partition("=")
+        if not separator:
+            continue
 
         key = key.strip()
         value = value.strip()
