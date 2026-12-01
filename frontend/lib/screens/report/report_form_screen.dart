@@ -1,27 +1,28 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'package:cacao/models/models.dart';
+import 'package:cacao/providers/state.dart';
+import 'package:cacao/services/api_service.dart';
 import 'package:cacao/theme.dart';
 import 'package:cacao/widgets/widgets.dart';
 
-/// Activity 9 - Report Form with the four async UI states.
-/// NOTE: the submit is SIMULATED with Future.delayed (no REST API / PostgreSQL yet).
-enum ReportUiState { idle, loading, success, empty, error, list }
-
-class _Report {
-  final String title;
-  final String category;
-  final String location;
-  final DateTime createdAt;
-  const _Report(this.title, this.category, this.location, this.createdAt);
-}
-
-class ReportFormScreen extends StatefulWidget {
+/// Farmer-facing Report an Issue page.
+///
+/// Submissions still go through [CacaoApi.submitIssueReport]; the read side is
+/// the same [myIssueReportsProvider] used by the Farmer dashboard, so a new
+/// report appears in both places after a successful submit.
+class ReportFormScreen extends ConsumerStatefulWidget {
   const ReportFormScreen({super.key});
 
   @override
-  State<ReportFormScreen> createState() => _ReportFormScreenState();
+  ConsumerState<ReportFormScreen> createState() => _ReportFormScreenState();
 }
 
-class _ReportFormScreenState extends State<ReportFormScreen> {
+class _ReportFormScreenState extends ConsumerState<ReportFormScreen>
+    with SingleTickerProviderStateMixin {
   final _formKey = GlobalKey<FormState>();
   final _titleCtrl = TextEditingController();
   final _descCtrl = TextEditingController();
@@ -34,106 +35,254 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
     'Other',
   ];
 
+  late final TabController _tabs;
+
   String? _category;
-  ReportUiState _uiState = ReportUiState.idle;
-  bool _simulateFailure = false; // demo switch so the Error state can be shown
-  final List<_Report> _reports = []; // starts empty -> Empty state
+  String? _errorMessage;
+  String? _successMessage;
+  bool _submitting = false;
+  int _tabIndex = 0;
+
+  /// Reused on retry: if the server committed but the reply was lost, the
+  /// backend returns that same row instead of inserting a duplicate.
+  String _requestId = _newRequestId();
+
+  static String _newRequestId() {
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    final suffix = Random().nextInt(1 << 30);
+    return 'rpt-$stamp-$suffix';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _tabs = TabController(length: 2, vsync: this);
+    _tabs.addListener(_syncTab);
+  }
 
   @override
   void dispose() {
+    _tabs.removeListener(_syncTab);
+    _tabs.dispose();
     _titleCtrl.dispose();
     _descCtrl.dispose();
     _locationCtrl.dispose();
     super.dispose();
   }
 
+  void _syncTab() {
+    if (!mounted || _tabs.index == _tabIndex) return;
+    setState(() => _tabIndex = _tabs.index);
+  }
+
+  void _showTab(int index) {
+    if (index == _tabs.index) return;
+    _tabs.index = index;
+    _syncTab();
+  }
+
   Future<void> _submit() async {
-    if (_uiState == ReportUiState.loading) return; // block duplicate submits
+    if (_submitting) return; // hard guard against double taps
     if (!_formKey.currentState!.validate()) return;
 
-    setState(() => _uiState = ReportUiState.loading);
+    final title = _titleCtrl.text.trim();
+    final category = _category!;
+    final location = _locationCtrl.text.trim();
+    final description = _descCtrl.text.trim();
+
+    setState(() {
+      _submitting = true;
+      _errorMessage = null;
+      _successMessage = null;
+    });
+
     try {
-      await Future<void>.delayed(
-        const Duration(seconds: 4),
-      ); // simulated request
-      if (_simulateFailure) throw Exception('Simulated failure');
-      if (!mounted) return;
-      _reports.insert(
-        0,
-        _Report(
-          _titleCtrl.text.trim(),
-          _category!,
-          _locationCtrl.text.trim(),
-          DateTime.now(),
-        ),
+      final response = await CacaoApi.submitIssueReport(
+        title: title,
+        category: category,
+        location: location,
+        description: description,
+        clientRequestId: _requestId,
       );
-      setState(() => _uiState = ReportUiState.success);
+
+      final payload = response['data'];
+      final report = IssueReport.fromJson(
+        payload is Map
+            ? Map<String, dynamic>.from(payload)
+            : Map<String, dynamic>.from(response),
+      );
+
+      if (!mounted) return;
+
+      // The recent card and dashboard both read this provider.
+      ref.invalidate(myIssueReportsProvider);
+
+      _titleCtrl.clear();
+      _descCtrl.clear();
+      _locationCtrl.clear();
+      setState(() {
+        _category = null;
+        _requestId = _newRequestId();
+        _submitting = false;
+        _successMessage = 'Report submitted!';
+      });
+
+      // Keep the parsed id available for details/debugging without storing a
+      // second report list next to the provider.
+      assert(report.id > 0);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _errorMessage = error.message;
+      });
     } catch (_) {
       if (!mounted) return;
-      setState(() => _uiState = ReportUiState.error);
+      setState(() {
+        _submitting = false;
+        _errorMessage = 'The report could not be saved. Please try again.';
+      });
     }
   }
 
+  /// Retry keeps the answers and the request id, making it safe after an
+  /// ambiguous network failure.
   void _retry() {
-    // Retry keeps what the user typed. Turning the demo switch off lets the
-    // retry succeed, which shows that Retry really works.
-    setState(() => _simulateFailure = false);
+    _errorMessage = null;
     _submit();
   }
 
-  void _newReport() {
+  void _clearForm() {
     _titleCtrl.clear();
     _descCtrl.clear();
     _locationCtrl.clear();
     setState(() {
       _category = null;
-      _uiState = ReportUiState.idle;
+      _requestId = _newRequestId();
+      _errorMessage = null;
+      _successMessage = null;
     });
   }
 
-  void _openList() => setState(
-    () =>
-        _uiState = _reports.isEmpty ? ReportUiState.empty : ReportUiState.list,
-  );
-
-  void _backToForm() => setState(() => _uiState = ReportUiState.idle);
+  void _showDetails(IssueReport report) {
+    showDetailsDialog(context, report.title, [
+      DetailRow('Category', report.category),
+      DetailRow('Location / Batch', report.location),
+      DetailRow('Status', report.status),
+      DetailRow('Submitted', fmtDate(report.createdAt)),
+      DetailRow('Description', report.description),
+    ], sectionTitle: 'Report Details');
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Report an Issue'),
-        actions: [
-          TextButton.icon(
-            onPressed: _uiState == ReportUiState.loading ? null : _openList,
-            icon: const Icon(Icons.list_alt),
-            label: const Text('My Reports'),
+    final p = Pal.of(context);
+    final reportsAsync = ref.watch(myIssueReportsProvider);
+
+    return LayoutBuilder(
+      builder: (context, box) {
+        // The portal shell already scrolls; this keeps the same page usable
+        // when it is shown on its own (or on a short phone viewport).
+        return SingleChildScrollView(
+          child: Material(
+            color: Colors.transparent,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SurfaceCard(
+                  key: const ValueKey('issue-report-main-card'),
+                  padding: EdgeInsets.all(box.maxWidth < 600 ? 16 : 22),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        decoration: BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(
+                              color: p.border.withValues(alpha: .8),
+                            ),
+                          ),
+                        ),
+                        child: TabBar(
+                          key: const ValueKey('issue-report-tabs'),
+                          controller: _tabs,
+                          labelColor: p.accent,
+                          unselectedLabelColor: p.muted,
+                          indicatorColor: p.accent,
+                          indicatorWeight: 2.5,
+                          labelStyle: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                          unselectedLabelStyle: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                          tabs: const [
+                            Tab(text: 'Submit a Report'),
+                            Tab(text: 'My Reports'),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      if (_tabIndex == 0)
+                        _submitTab(p, box.maxWidth, reportsAsync)
+                      else
+                        _historyCard(p, reportsAsync),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
-        ],
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
-            child: switch (_uiState) {
-              ReportUiState.success => _successView(),
-              ReportUiState.empty => _emptyView(),
-              ReportUiState.list => _listView(),
-              _ => _formView(), // idle, loading, error keep the form visible
-            },
-          ),
-        ),
-      ),
+        );
+      },
     );
   }
 
-  // ---------------- FORM (idle / loading / error) ----------------
-  Widget _formView() {
-    final p = Pal.of(context);
-    final loading = _uiState == ReportUiState.loading;
+  Widget _submitTab(
+    Pal p,
+    double width,
+    AsyncValue<List<IssueReport>> reportsAsync,
+  ) {
+    final form = _formCard(p);
+    final recent = _recentCard(p, reportsAsync);
+
+    if (width >= 1000) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(width: 540, child: form),
+          const SizedBox(width: 24),
+          Expanded(child: recent),
+        ],
+      );
+    }
+
+    if (width >= 720) {
+      final formWidth = (width * 0.52).clamp(320.0, 540.0).toDouble();
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(width: formWidth, child: form),
+          const SizedBox(width: 16),
+          Expanded(child: recent),
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [form, const SizedBox(height: 18), recent],
+    );
+  }
+
+  Widget _formCard(Pal p) {
+    final loading = _submitting;
 
     return SurfaceCard(
+      key: const ValueKey('issue-report-form-card'),
+      padding: const EdgeInsets.all(20),
       child: Form(
         key: _formKey,
         child: Column(
@@ -141,16 +290,18 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
           children: [
             const SectionHeading(
               compact: true,
-              title: 'New Report',
-              subtitle:
-                  'Tell us about a problem with a batch or a grading result.',
+              title: 'Submit a New Report',
+              subtitle: 'Provide the details of the issue you encountered.',
             ),
-            if (_uiState == ReportUiState.error) _errorBanner(),
+            if (_successMessage != null) _successBanner(p),
+            if (_errorMessage != null) _errorBanner(p),
             TextFormField(
               controller: _titleCtrl,
               enabled: !loading,
+              maxLength: 120,
               decoration: const InputDecoration(
-                labelText: 'Report Title',
+                labelText: 'Issue Title',
+                hintText: 'e.g., Cannot upload classification image',
                 border: OutlineInputBorder(),
               ),
               validator: (v) {
@@ -163,12 +314,22 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
             const SizedBox(height: 14),
             DropdownButtonFormField<String>(
               initialValue: _category,
+              isExpanded: true,
+              hint: const Text(
+                'Select a category',
+                overflow: TextOverflow.ellipsis,
+              ),
               decoration: const InputDecoration(
                 labelText: 'Category',
                 border: OutlineInputBorder(),
               ),
               items: _categories
-                  .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                  .map(
+                    (c) => DropdownMenuItem(
+                      value: c,
+                      child: Text(c, overflow: TextOverflow.ellipsis),
+                    ),
+                  )
                   .toList(),
               onChanged: loading ? null : (v) => setState(() => _category = v),
               validator: (v) => v == null ? 'Please choose a category.' : null,
@@ -177,8 +338,10 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
             TextFormField(
               controller: _locationCtrl,
               enabled: !loading,
+              maxLength: 200,
               decoration: const InputDecoration(
-                labelText: 'Location / Batch Name',
+                labelText: 'Location',
+                hintText: 'e.g., Farm, Web, Mobile App',
                 border: OutlineInputBorder(),
               ),
               validator: (v) => (v == null || v.trim().isEmpty)
@@ -189,9 +352,11 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
             TextFormField(
               controller: _descCtrl,
               enabled: !loading,
-              maxLines: 4,
+              maxLines: 5,
+              maxLength: 3000,
               decoration: const InputDecoration(
                 labelText: 'Description',
+                hintText: 'Describe what happened and how we can reproduce it.',
                 alignLabelWithHint: true,
                 border: OutlineInputBorder(),
               ),
@@ -204,40 +369,39 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
                 return null;
               },
             ),
-            const SizedBox(height: 10),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Simulate failure (demo only)'),
-              subtitle: Text(
-                'Turn on to show the Error state.',
-                style: TextStyle(fontSize: 11, color: p.muted),
-              ),
-              value: _simulateFailure,
-              onChanged: loading
-                  ? null
-                  : (v) => setState(() => _simulateFailure = v),
-            ),
-            const SizedBox(height: 10),
-            // Button is disabled (onPressed: null) while loading -> no duplicate submit.
-            PrimaryButton(
-              label: loading ? 'Submitting...' : 'Submit Report',
-              icon: loading ? null : Icons.send,
-              onPressed: loading ? null : _submit,
+            const SizedBox(height: 12),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: loading ? null : _clearForm,
+                  icon: const Icon(Icons.clear, size: 16),
+                  label: const Text('Clear'),
+                ),
+                // Disabled while loading -> no duplicate submit.
+                PrimaryButton(
+                  label: loading ? 'Submitting...' : 'Submit Report',
+                  icon: loading ? null : Icons.send,
+                  onPressed: loading ? null : _submit,
+                ),
+              ],
             ),
             if (loading) ...[
-              const SizedBox(height: 18),
+              const SizedBox(height: 16),
               Row(
                 children: [
                   const SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(strokeWidth: 3),
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2.5),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       'Submitting your report, please wait...',
-                      style: TextStyle(fontSize: 13, color: p.text),
+                      style: TextStyle(fontSize: 12, color: p.muted),
                     ),
                   ),
                 ],
@@ -249,13 +413,171 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
     );
   }
 
-  // ---------------- ERROR banner (inside the form) ----------------
-  Widget _errorBanner() {
-    final p = Pal.of(context);
+  Widget _recentCard(Pal p, AsyncValue<List<IssueReport>> reportsAsync) {
+    final newest = _newestFirst(reportsAsync.value);
+
+    return SurfaceCard(
+      key: const ValueKey('issue-report-recent-card'),
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SectionHeading(
+            compact: true,
+            title: 'My Reports (Recent)',
+            subtitle: 'Your recently submitted issue reports.',
+            trailing: TextButton(
+              onPressed: () => _showTab(1),
+              child: const Text('View All Reports'),
+            ),
+          ),
+          if (reportsAsync.isLoading)
+            _loadingReports(p)
+          else if (reportsAsync.hasError)
+            _reportsError(p, () => ref.invalidate(myIssueReportsProvider))
+          else if (newest.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 6),
+              child: EmptyNote('No reports submitted yet.'),
+            )
+          else
+            for (final report in newest.take(3))
+              _IssueReportTile(
+                report: report,
+                onView: () => _showDetails(report),
+              ),
+        ],
+      ),
+    );
+  }
+
+  Widget _historyCard(Pal p, AsyncValue<List<IssueReport>> reportsAsync) {
+    final newest = _newestFirst(reportsAsync.value);
+
+    return SurfaceCard(
+      key: const ValueKey('issue-report-history-card'),
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SectionHeading(
+            compact: true,
+            title: 'Report History',
+            subtitle: 'Every report saved for your account, newest first.',
+          ),
+          if (reportsAsync.isLoading)
+            _loadingReports(p)
+          else if (reportsAsync.hasError)
+            _reportsError(p, () => ref.invalidate(myIssueReportsProvider))
+          else if (newest.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: EmptyNote('No reports submitted yet.'),
+            )
+          else
+            for (final report in newest)
+              _IssueReportTile(
+                report: report,
+                onView: () => _showDetails(report),
+              ),
+        ],
+      ),
+    );
+  }
+
+  List<IssueReport> _newestFirst(List<IssueReport>? reports) {
+    final sorted = List<IssueReport>.from(reports ?? const <IssueReport>[]);
+    sorted.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return sorted;
+  }
+
+  Widget _loadingReports(Pal p) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 20),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(strokeWidth: 2.5),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'Loading your reports…',
+              style: TextStyle(fontSize: 12, color: p.muted),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _reportsError(Pal p, VoidCallback retry) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          EmptyNote('Your reports could not be loaded.'),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              onPressed: retry,
+              icon: const Icon(Icons.refresh, size: 15),
+              label: const Text('Try Again'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _successBanner(Pal p) {
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.green.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.green.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.check_circle, size: 18, color: AppColors.green),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _successMessage!,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    color: p.text,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Your report was saved and added to My Reports.',
+                  style: TextStyle(fontSize: 11.5, color: p.muted),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _errorBanner(Pal p) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
         color: AppColors.red.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(12),
@@ -266,15 +588,15 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
         children: [
           Row(
             children: [
-              const Icon(Icons.error_outline, color: AppColors.red),
+              const Icon(Icons.error_outline, size: 18, color: AppColors.red),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   'We could not submit your report.',
                   style: TextStyle(
+                    fontSize: 12.5,
                     fontWeight: FontWeight.w800,
                     color: p.text,
-                    fontSize: 14,
                   ),
                 ),
               ),
@@ -282,21 +604,22 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            'The (simulated) request failed. Your answers are still here, '
-            'so you can retry or correct them.',
-            style: TextStyle(fontSize: 12, color: p.muted, height: 1.5),
+            _errorMessage ??
+                'The request failed. Your answers are still here, so you can '
+                    'retry or correct them.',
+            style: TextStyle(fontSize: 11.5, color: p.muted, height: 1.5),
           ),
           const SizedBox(height: 10),
           Wrap(
-            spacing: 10,
+            spacing: 8,
             children: [
               FilledButton.icon(
                 onPressed: _retry,
-                icon: const Icon(Icons.refresh),
+                icon: const Icon(Icons.refresh, size: 15),
                 label: const Text('Retry'),
               ),
               TextButton(
-                onPressed: () => setState(() => _uiState = ReportUiState.idle),
+                onPressed: () => setState(() => _errorMessage = null),
                 child: const Text('Edit details'),
               ),
             ],
@@ -305,130 +628,66 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
       ),
     );
   }
+}
 
-  // ---------------- SUCCESS ----------------
-  Widget _successView() {
+class _IssueReportTile extends StatelessWidget {
+  final IssueReport report;
+  final VoidCallback onView;
+
+  const _IssueReportTile({required this.report, required this.onView});
+
+  @override
+  Widget build(BuildContext context) {
     final p = Pal.of(context);
-    return SurfaceCard(
-      child: Column(
-        children: [
-          const Icon(Icons.check_circle, size: 56, color: AppColors.green),
-          const SizedBox(height: 12),
-          Text(
-            'Report submitted!',
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
-              color: p.text,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Thank you. Your report was recorded (simulated, not saved to a '
-            'database yet).',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13, color: p.muted, height: 1.5),
-          ),
-          const SizedBox(height: 18),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            alignment: WrapAlignment.center,
-            children: [
-              PrimaryButton(
-                label: 'Submit Another',
-                icon: Icons.add,
-                onPressed: _newReport,
-              ),
-              OutlinedButton(
-                onPressed: _openList,
-                child: const Text('View My Reports'),
-              ),
-            ],
-          ),
-        ],
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(12, 11, 8, 6),
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: p.soft,
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: p.border),
       ),
-    );
-  }
-
-  // ---------------- EMPTY ----------------
-  Widget _emptyView() {
-    final p = Pal.of(context);
-    return SurfaceCard(
-      child: Column(
-        children: [
-          Icon(Icons.inbox_outlined, size: 56, color: p.muted),
-          const SizedBox(height: 12),
-          Text(
-            'No reports yet',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-              color: p.text,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'You have not submitted any report. Create your first one now.',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13, color: p.muted, height: 1.5),
-          ),
-          const SizedBox(height: 18),
-          PrimaryButton(
-            label: 'Create a Report',
-            icon: Icons.add,
-            onPressed: _backToForm,
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ---------------- LIST (has records) ----------------
-  Widget _listView() {
-    final p = Pal.of(context);
-    return SurfaceCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SectionHeading(
-            compact: true,
-            title: 'My Reports',
-            subtitle: 'Reports submitted in this session (simulated).',
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  report.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    color: p.text,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IssueReportStatusBadge(report.status),
+            ],
           ),
-          for (final r in _reports)
-            Container(
-              margin: const EdgeInsets.only(bottom: 10),
-              padding: const EdgeInsets.all(12),
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: p.soft,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: p.border),
+          const SizedBox(height: 4),
+          Text(
+            '${report.category} · ${fmtDate(report.createdAt)}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 11, color: p.muted),
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: onView,
+              style: TextButton.styleFrom(
+                foregroundColor: p.accent,
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                minimumSize: const Size(0, 32),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    r.title,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 13,
-                      color: p.text,
-                    ),
-                  ),
-                  Text(
-                    '${r.category} · ${r.location} · ${fmtDate(r.createdAt)}',
-                    style: TextStyle(fontSize: 11, color: p.muted),
-                  ),
-                ],
-              ),
+              child: const Text('View Details'),
             ),
-          const SizedBox(height: 6),
-          PrimaryButton(
-            label: 'New Report',
-            icon: Icons.add,
-            onPressed: _newReport,
           ),
         ],
       ),

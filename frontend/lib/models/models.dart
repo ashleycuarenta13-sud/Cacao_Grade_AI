@@ -255,3 +255,54 @@ class ActivityItem {
     time: DateTime.tryParse('${j['time']}') ?? DateTime.now(),
   );
 }
+
+/// A Farmer-submitted issue report as stored in PostgreSQL.
+///
+/// `farmer_name` and `farmer_email` are only populated by the admin list
+/// endpoint; they are never supplied by a Farmer client.
+class IssueReport {
+  final int id;
+  final int farmerId;
+  final String title;
+  final String category;
+  final String location;
+  final String description;
+  final String status;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  final String? farmerName;
+  final String? farmerEmail;
+
+  const IssueReport({
+    required this.id,
+    required this.farmerId,
+    required this.title,
+    required this.category,
+    required this.location,
+    required this.description,
+    required this.status,
+    required this.createdAt,
+    required this.updatedAt,
+    this.farmerName,
+    this.farmerEmail,
+  });
+
+  factory IssueReport.fromJson(Map<String, dynamic> j) {
+    final created = DateTime.tryParse('${j['created_at'] ?? ''}');
+    final updated = DateTime.tryParse('${j['updated_at'] ?? ''}');
+    final now = DateTime.now();
+    return IssueReport(
+      id: int.tryParse('${j['id'] ?? ''}') ?? 0,
+      farmerId: int.tryParse('${j['farmer_id'] ?? ''}') ?? 0,
+      title: '${j['title'] ?? ''}',
+      category: '${j['category'] ?? ''}',
+      location: '${j['location'] ?? ''}',
+      description: '${j['description'] ?? ''}',
+      status: '${j['status'] ?? 'Open'}',
+      createdAt: created ?? now,
+      updatedAt: updated ?? created ?? now,
+      farmerName: j['farmer_name'] ?? j['farmerName'],
+      farmerEmail: j['farmer_email'] ?? j['farmerEmail'],
+    );
+  }
+}

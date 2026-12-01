@@ -274,6 +274,31 @@ class CacaoApi {
     }
   }
 
+  /// Generic authenticated JSON request whose response is a plain map.
+  ///
+  /// Auth endpoints use [_post] because their payload wraps an `AppUser`;
+  /// this helper keeps feature endpoints (such as issue reports) from having
+  /// to know about that shape.
+  static Future<Map<String, dynamic>> _postJson(
+    String path, {
+    Map<String, dynamic>? body,
+    String method = 'POST',
+  }) async {
+    try {
+      final response = method == 'PATCH'
+          ? await client.patch(path, data: body)
+          : await client.post(path, data: body);
+
+      if ((response.statusCode ?? 0) >= 400) {
+        throw ApiException(readDetail(response), response.statusCode);
+      }
+
+      return _asMap(response.data);
+    } on Object catch (error) {
+      throw toApiException(error);
+    }
+  }
+
   /// Generic JSON POST for public auth endpoints such as password reset.
   ///
   /// Unlike [_post], this never reads or writes the session token: the backend
@@ -804,6 +829,44 @@ class CacaoApi {
   static Future<List<Map<String, dynamic>>> fetchAdminActivities({
     int limit = 200,
   }) => _getList('/api/admin/activity', query: {'limit': limit});
+
+  /// Persists a Farmer's issue report. `clientRequestId` lets a retry reuse
+  /// the first saved row instead of creating a duplicate after a lost reply.
+  static Future<Map<String, dynamic>> submitIssueReport({
+    required String title,
+    required String category,
+    required String location,
+    required String description,
+    required String clientRequestId,
+  }) => _postJson(
+    '/api/reports/issues',
+    body: {
+      'title': title,
+      'category': category,
+      'location': location,
+      'description': description,
+      'client_request_id': clientRequestId,
+    },
+  );
+
+  /// Reports owned by the authenticated Farmer (`GET /api/reports/issues`).
+  static Future<List<Map<String, dynamic>>> fetchMyIssueReports() =>
+      _getList('/api/reports/issues');
+
+  /// All submitted reports for Admin review (admins only).
+  static Future<List<Map<String, dynamic>>> fetchAdminIssueReports({
+    int limit = 200,
+  }) => _getList('/api/admin/reports/issues', query: {'limit': limit});
+
+  /// Admin review status change (admins only).
+  static Future<Map<String, dynamic>> updateIssueReportStatus(
+    int reportId,
+    String status,
+  ) => _postJson(
+    '/api/admin/reports/issues/$reportId/status',
+    body: {'status': status},
+    method: 'PATCH',
+  );
 
   /// The supported Farmer and Admin roles (`GET /api/roles`).
 

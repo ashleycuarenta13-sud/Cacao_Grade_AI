@@ -83,6 +83,7 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
     ref.invalidate(serverBatchesProvider);
     ref.invalidate(trendsProvider);
     ref.invalidate(adminActivitiesProvider);
+    ref.invalidate(adminIssueReportsProvider);
 
     try {
       await Future.wait<void>([
@@ -90,6 +91,7 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
         ref.read(serverBatchesProvider.future).then((_) {}),
         ref.read(trendsProvider.future).then((_) {}),
         ref.read(adminActivitiesProvider.future).then((_) {}),
+        ref.read(adminIssueReportsProvider.future).then((_) {}),
       ]);
     } catch (error) {
       if (!mounted) return;
@@ -136,6 +138,7 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
         NavItem(Icons.group_outlined, 'User Administration'),
         NavItem(Icons.inventory_2_outlined, 'Batch Records Management'),
         NavItem(Icons.biotech_outlined, 'Classification Records'),
+        NavItem(Icons.report_problem_outlined, 'Issue Reports'),
         NavItem(Icons.admin_panel_settings_outlined, 'Account Settings'),
       ],
       titles: const [
@@ -143,6 +146,7 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
         'User Administration',
         'Batch Records Management',
         'Classification Records',
+        'Issue Reports',
         'Account Settings',
       ],
       pageDescriptions: const [
@@ -150,6 +154,7 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
         'Administer user accounts and account status.',
         'Review and monitor cacao batch records submitted by producers.',
         'Monitor saved AI fermentation assessments and stage distribution.',
+        'Review Farmer-submitted issue reports and update their status.',
         'Administrator account and security settings.',
       ],
       pageBuilder: (context, i, goTo) {
@@ -230,6 +235,9 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
             );
 
           case 4:
+            return const _IssueReports();
+
+          case 5:
             return _Profile(user: widget.user);
 
           default:
@@ -3882,6 +3890,405 @@ class _ActivityState extends ConsumerState<_Activity> {
   }
 }
 
+class _IssueReports extends ConsumerStatefulWidget {
+  const _IssueReports();
+
+  @override
+  ConsumerState<_IssueReports> createState() => _IssueReportsState();
+}
+
+class _IssueReportsState extends ConsumerState<_IssueReports> {
+  static const _statuses = ['Open', 'In Progress', 'Resolved'];
+  static const _pageSize = 8;
+
+  String _q = '';
+  String _status = 'All';
+  int _page = 0;
+  bool _refreshing = false;
+  int? _updatingId;
+
+  Future<void> _refresh() async {
+    if (_refreshing) return;
+    setState(() => _refreshing = true);
+    ref.invalidate(adminIssueReportsProvider);
+    try {
+      await ref.read(adminIssueReportsProvider.future).then((_) {});
+    } catch (_) {
+      // The provider exposes the error state below; no duplicate snackbar.
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
+  }
+
+  Future<void> _changeStatus(IssueReport report, String status) async {
+    if (status == report.status || _updatingId != null) return;
+    setState(() => _updatingId = report.id);
+
+    try {
+      await CacaoApi.updateIssueReportStatus(report.id, status);
+      if (!mounted) return;
+      ref.invalidate(adminIssueReportsProvider);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Report marked as $status.')));
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.message)));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not update the report.')),
+      );
+    } finally {
+      if (mounted) setState(() => _updatingId = null);
+    }
+  }
+
+  void _showDetails(IssueReport report) {
+    showDetailsDialog(context, report.title, [
+      DetailRow('Farmer', report.farmerName),
+      DetailRow('Email', report.farmerEmail),
+      DetailRow('Category', report.category),
+      DetailRow('Location / Batch', report.location),
+      DetailRow('Status', report.status),
+      DetailRow('Submitted', fmtDateTime(report.createdAt)),
+      DetailRow('Last Updated', fmtDateTime(report.updatedAt)),
+      DetailRow('Description', report.description),
+    ], sectionTitle: 'Report Details');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final reportsAsync = ref.watch(adminIssueReportsProvider);
+    final reports = reportsAsync.value ?? const <IssueReport>[];
+    final q = _q.trim().toLowerCase();
+
+    final list = reports.where((report) {
+      final matchesQuery =
+          q.isEmpty ||
+          report.title.toLowerCase().contains(q) ||
+          report.category.toLowerCase().contains(q) ||
+          report.location.toLowerCase().contains(q) ||
+          report.description.toLowerCase().contains(q) ||
+          (report.farmerName ?? '').toLowerCase().contains(q);
+      final matchesStatus = _status == 'All' || report.status == _status;
+      return matchesQuery && matchesStatus;
+    }).toList();
+
+    final pageCount = (list.length / _pageSize).ceil().clamp(1, 1 << 30);
+    final effectivePage = _page.clamp(0, pageCount - 1);
+    final start = effectivePage * _pageSize;
+    final pageRows = list.skip(start).take(_pageSize).toList();
+    final hasFilters = q.isNotEmpty || _status != 'All';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // The portal shell already renders the single "Issue Reports" heading
+        // and its description; keep only this quiet subheading and refresh
+        // control here so the page does not repeat the title.
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: Text(
+                'Reports submitted by Farmers, with review status.',
+                style: TextStyle(fontSize: 12, color: p.muted),
+              ),
+            ),
+            const SizedBox(width: 12),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: p.text,
+                side: BorderSide(color: p.border),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              onPressed: _refreshing ? null : _refresh,
+              icon: _refreshing
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.refresh, size: 16),
+              label: Text(_refreshing ? 'Refreshing…' : 'Refresh'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        SurfaceCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              LayoutBuilder(
+                builder: (context, box) {
+                  final narrow = box.maxWidth < 760;
+                  return Wrap(
+                    spacing: 10,
+                    runSpacing: 12,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      SizedBox(
+                        width: narrow ? box.maxWidth : 260,
+                        child: TextField(
+                          onChanged: (v) => setState(() {
+                            _q = v;
+                            _page = 0;
+                          }),
+                          decoration: InputDecoration(
+                            prefixIcon: const Icon(Icons.search, size: 19),
+                            hintText: 'Search reports or farmers',
+                            isDense: true,
+                            filled: true,
+                            fillColor: p.soft.withValues(alpha: .55),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(color: p.border),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(color: p.border),
+                            ),
+                            focusedBorder: const OutlineInputBorder(
+                              borderRadius: BorderRadius.all(
+                                Radius.circular(10),
+                              ),
+                              borderSide: BorderSide(
+                                color: AppColors.violet,
+                                width: 1.5,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      SizedBox(
+                        width: narrow ? box.maxWidth : 180,
+                        height: 46,
+                        child: DropdownButtonFormField<String>(
+                          key: const ValueKey('issue-report-status-filter'),
+                          initialValue: _status,
+                          isDense: true,
+                          isExpanded: true,
+                          decoration: InputDecoration(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(color: p.border),
+                            ),
+                          ),
+                          items: const [
+                            DropdownMenuItem(
+                              value: 'All',
+                              child: Text('All Statuses'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'Open',
+                              child: Text('Open'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'In Progress',
+                              child: Text('In Progress'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'Resolved',
+                              child: Text('Resolved'),
+                            ),
+                          ],
+                          onChanged: (v) => setState(() {
+                            _status = v ?? 'All';
+                            _page = 0;
+                          }),
+                        ),
+                      ),
+                      if (hasFilters)
+                        TextButton.icon(
+                          style: TextButton.styleFrom(foregroundColor: p.muted),
+                          onPressed: () => setState(() {
+                            _q = '';
+                            _status = 'All';
+                            _page = 0;
+                          }),
+                          icon: const Icon(Icons.close, size: 15),
+                          label: const Text('Clear Filters'),
+                        ),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: 14),
+              if (reportsAsync.isLoading)
+                const EmptyNote('Loading issue reports…')
+              else if (reportsAsync.hasError)
+                Column(
+                  children: [
+                    EmptyNote(
+                      'Unable to load issue reports: ${reportsAsync.error}',
+                    ),
+                    TextButton(
+                      onPressed: _refreshing ? null : _refresh,
+                      child: const Text('Try Again'),
+                    ),
+                  ],
+                )
+              else if (reports.isEmpty)
+                const EmptyNote('No issue reports have been submitted yet.')
+              else if (list.isEmpty)
+                const EmptyNote('No reports match the current filters.')
+              else ...[
+                for (final report in pageRows)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: p.soft,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: p.border),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    report.title,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 13,
+                                      color: p.text,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '${report.category} · ${report.location} · '
+                                    '${fmtDateTime(report.createdAt)}',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: p.muted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            StatusBadge(report.status, adminContrast: true),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: p.text,
+                                side: BorderSide(color: p.border),
+                              ),
+                              onPressed: () => _showDetails(report),
+                              icon: const Icon(
+                                Icons.visibility_outlined,
+                                size: 16,
+                              ),
+                              label: const Text('View Details'),
+                            ),
+                            SizedBox(
+                              width: 170,
+                              height: 42,
+                              child: DropdownButtonFormField<String>(
+                                key: ValueKey('issue-status-${report.id}'),
+                                initialValue: report.status,
+                                isDense: true,
+                                isExpanded: true,
+                                decoration: InputDecoration(
+                                  labelText: 'Status',
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                    borderSide: BorderSide(color: p.border),
+                                  ),
+                                ),
+                                items: [
+                                  for (final status in _statuses)
+                                    DropdownMenuItem(
+                                      value: status,
+                                      child: Text(status),
+                                    ),
+                                ],
+                                onChanged: _updatingId == null
+                                    ? (value) {
+                                        if (value != null) {
+                                          _changeStatus(report, value);
+                                        }
+                                      }
+                                    : null,
+                              ),
+                            ),
+                            if (_updatingId == report.id)
+                              const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                if (list.length > _pageSize)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Row(
+                      children: [
+                        Text(
+                          'Showing ${start + 1}–${start + pageRows.length} of ${list.length}',
+                          style: TextStyle(fontSize: 11.5, color: p.muted),
+                        ),
+                        const Spacer(),
+                        IconButton(
+                          tooltip: 'Previous Page',
+                          icon: const Icon(Icons.chevron_left, size: 20),
+                          onPressed: effectivePage > 0
+                              ? () => setState(() => _page = effectivePage - 1)
+                              : null,
+                        ),
+                        Text(
+                          '${effectivePage + 1} / $pageCount',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: p.text,
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Next Page',
+                          icon: const Icon(Icons.chevron_right, size: 20),
+                          onPressed: effectivePage < pageCount - 1
+                              ? () => setState(() => _page = effectivePage + 1)
+                              : null,
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _Profile extends ConsumerStatefulWidget {
   final AppUser user;
 
@@ -4062,280 +4469,549 @@ class _ProfileState extends ConsumerState<_Profile> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final p = Pal.of(context);
-    final account = _profile ?? widget.user.toJson();
-    final name = _display('${account['full_name'] ?? widget.user.name}');
-    final email = _display('${account['email'] ?? widget.user.email}');
-    final role = _display('${account['role'] ?? widget.user.role}');
-    final createdAt = account['created_at'];
-    final memberSince = createdAt == null
-        ? 'Not available'
-        : fmtDateTime(createdAt).replaceAll(' · ', ', ');
-    final imageUrl = _imageUrl(_picturePath ?? widget.user.profilePicture);
+  // Mirrors the Farmer My Profile screen so both portals share the same
+  // cocoa/cream card language and spacing.
+  static const Color _cocoa = Color(0xFF4A2418);
+  static const Color _cocoaDark = Color(0xFF35180F);
+  static const Color _cream = Color(0xFFFFF9F0);
+  static const Color _page = Color(0xFFF4E7D6);
+  static const Color _violet = Color(0xFF57245F);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Align(
-          alignment: Alignment.centerRight,
-          child: IconButton(
-            tooltip: 'Refresh Account',
-            onPressed: _loading ? null : _loadProfile,
-            icon: _loading
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.refresh, size: 18),
+  Widget _sectionHeader(String title, IconData icon) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+      decoration: const BoxDecoration(
+        color: Color(0xFFF7EBDD),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: _violet, size: 23),
+          const SizedBox(width: 12),
+          Text(
+            title,
+            style: const TextStyle(
+              color: _cocoaDark,
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+            ),
           ),
-        ),
-        Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 980),
-            child: SurfaceCard(
-              padding: const EdgeInsets.all(22),
-              child: _loading
-                  ? const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 60),
-                      child: Center(
-                        child: CircularProgressIndicator(strokeWidth: 2),
+        ],
+      ),
+    );
+  }
+
+  Widget _infoCard({
+    required String title,
+    required IconData icon,
+    required List<Widget> children,
+  }) {
+    return Container(
+      decoration: BoxDecoration(
+        color: _cream,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE3D4C3)),
+        boxShadow: [
+          BoxShadow(
+            color: _cocoa.withValues(alpha: .06),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _sectionHeader(title, icon),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+            child: Column(children: children),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _infoRow(
+    IconData icon,
+    String label,
+    String value, {
+    bool last = false,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Column(
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, size: 21, color: _violet),
+              const SizedBox(width: 14),
+              SizedBox(
+                width: 142,
+                child: Text(
+                  label,
+                  style: const TextStyle(
+                    color: Color(0xFF573747),
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  value,
+                  style: const TextStyle(
+                    color: _cocoaDark,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (!last)
+            const Padding(
+              padding: EdgeInsets.only(top: 12),
+              child: Divider(height: 1, color: Color(0xFFE8DED3)),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _profileSummary({
+    required String name,
+    required String email,
+    required String role,
+    required String memberSince,
+    required String? imageUrl,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        color: _cream,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFFE3D4C3)),
+        boxShadow: [
+          BoxShadow(
+            color: _cocoa.withValues(alpha: .07),
+            blurRadius: 14,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final compact = constraints.maxWidth < 520;
+          final identity = Row(
+            children: [
+              Stack(
+                children: [
+                  CircleAvatar(
+                    radius: 43,
+                    backgroundColor: const Color(0xFFE7D9D9),
+                    backgroundImage: imageUrl == null
+                        ? null
+                        : NetworkImage(imageUrl),
+                    child: imageUrl == null
+                        ? const Icon(
+                            Icons.admin_panel_settings_outlined,
+                            color: Color(0xFF806B68),
+                            size: 44,
+                          )
+                        : null,
+                  ),
+                  Positioned(
+                    bottom: 0,
+                    right: 0,
+                    child: Material(
+                      color: _violet,
+                      shape: const CircleBorder(),
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: _uploading ? null : _changePicture,
+                        child: Padding(
+                          padding: const EdgeInsets.all(7),
+                          child: _uploading
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Icon(
+                                  Icons.camera_alt,
+                                  size: 16,
+                                  color: Colors.white,
+                                ),
+                        ),
                       ),
-                    )
-                  : Column(
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(width: 20),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      style: const TextStyle(
+                        fontSize: 25,
+                        fontWeight: FontWeight.w800,
+                        color: _cocoaDark,
+                      ),
+                    ),
+                    const SizedBox(height: 7),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _violet,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.admin_panel_settings_outlined,
+                              size: 15,
+                              color: Colors.white,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              '${roleLabel(role)} Account',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 9),
+                    Row(
                       children: [
-                        Stack(
-                          alignment: Alignment.bottomRight,
-                          children: [
-                            CircleAvatar(
-                              radius: 40,
-                              backgroundColor: AppColors.brown800,
-                              backgroundImage: imageUrl != null
-                                  ? NetworkImage(imageUrl)
-                                  : null,
-                              child: imageUrl == null
-                                  ? Icon(
-                                      Icons.admin_panel_settings_outlined,
-                                      size: 32,
-                                      color: AppColors.gold,
-                                    )
-                                  : null,
-                            ),
-                            Positioned(
-                              bottom: 2,
-                              right: 2,
-                              child: Material(
-                                color: p.card,
-                                shape: const CircleBorder(),
-                                clipBehavior: Clip.antiAlias,
-                                child: IconButton(
-                                  tooltip: 'Change Profile Photo',
-                                  onPressed: _uploading ? null : _changePicture,
-                                  icon: _uploading
-                                      ? const SizedBox(
-                                          width: 15,
-                                          height: 15,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                          ),
-                                        )
-                                      : const Icon(
-                                          Icons.camera_alt_outlined,
-                                          size: 17,
-                                        ),
-                                ),
-                              ),
-                            ),
-                          ],
+                        const Icon(
+                          Icons.email_outlined,
+                          size: 17,
+                          color: _cocoa,
                         ),
-                        const SizedBox(height: 12),
-                        Text(
-                          name,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 19,
-                            fontWeight: FontWeight.w800,
-                            color: p.text,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          email,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 12.5, color: p.muted),
-                        ),
-                        const SizedBox(height: 10),
-                        Wrap(
-                          alignment: WrapAlignment.center,
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.violet.withValues(
-                                  alpha: p.dark ? .20 : .10,
-                                ),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                '${roleLabel(role)} Account',
-                                style: TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: p.dark
-                                      ? AppColors.gold
-                                      : AppColors.violetDark,
-                                ),
-                              ),
-                            ),
-                            FilledButton.icon(
-                              style: FilledButton.styleFrom(
-                                backgroundColor: AppColors.violet,
-                                foregroundColor: Colors.white,
-                                minimumSize: const Size(0, 46),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(9),
-                                ),
-                                textStyle: const TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              onPressed: _saving ? null : _saveProfile,
-                              icon: _saving
-                                  ? const SizedBox(
-                                      width: 14,
-                                      height: 14,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: Colors.white,
-                                      ),
-                                    )
-                                  : const Icon(Icons.edit_outlined, size: 15),
-                              label: const Text('Edit Account'),
-                            ),
-                          ],
-                        ),
-                        if (_error != null) ...[
-                          const SizedBox(height: 12),
-                          Text(
-                            'Showing cached account information.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 11, color: p.muted),
-                          ),
-                        ],
-                        const SizedBox(height: 18),
-                        Divider(height: 1, color: p.border),
-                        const SizedBox(height: 14),
-                        Align(
-                          alignment: Alignment.centerLeft,
+                        const SizedBox(width: 7),
+                        Flexible(
                           child: Text(
-                            'ACCOUNT INFORMATION',
-                            style: TextStyle(
-                              fontSize: 10,
-                              letterSpacing: 0.8,
-                              fontWeight: FontWeight.w800,
-                              color: p.muted,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        LayoutBuilder(
-                          builder: (context, detailBox) {
-                            final twoColumns = detailBox.maxWidth >= 520;
-                            final tileWidth = twoColumns
-                                ? (detailBox.maxWidth - 12) / 2
-                                : detailBox.maxWidth;
-
-                            Widget tile(
-                              String label,
-                              String value, {
-                              bool fullWidth = false,
-                            }) {
-                              return SizedBox(
-                                width: fullWidth
-                                    ? detailBox.maxWidth
-                                    : tileWidth,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 6,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: p.soft.withValues(alpha: .55),
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(color: p.border),
-                                  ),
-                                  child: DetailRow(label, value),
-                                ),
-                              );
-                            }
-
-                            return Wrap(
-                              spacing: 12,
-                              runSpacing: 12,
-                              children: [
-                                tile('Account Role', roleLabel(role)),
-                                tile('Account Status', widget.user.status),
-                                tile('Email Address', email, fullWidth: true),
-                                tile('Contact Number', _display(_contact.text)),
-                                tile('Address', _display(_address.text)),
-                                tile(
-                                  'Member Since',
-                                  memberSince.replaceAll(' · ', ', '),
-                                ),
-                                tile(
-                                  'Account ID',
-                                  widget.user.id,
-                                  fullWidth: true,
-                                ),
-                              ],
-                            );
-                          },
-                        ),
-                        const SizedBox(height: 18),
-                        Divider(height: 1, color: p.border),
-                        const SizedBox(height: 14),
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            'SECURITY SETTINGS',
-                            style: TextStyle(
-                              fontSize: 10,
-                              letterSpacing: 0.8,
-                              fontWeight: FontWeight.w800,
-                              color: p.muted,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: p.text,
-                              side: BorderSide(color: p.border),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                            ),
-                            onPressed: _changePassword,
-                            icon: const Icon(Icons.lock_outline, size: 17),
-                            label: const Text('Update Password'),
+                            email,
+                            style: const TextStyle(color: _cocoa, fontSize: 13),
                           ),
                         ),
                       ],
                     ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.calendar_month_outlined,
+                          size: 17,
+                          color: _cocoa,
+                        ),
+                        const SizedBox(width: 7),
+                        Flexible(
+                          child: Text(
+                            memberSince,
+                            style: const TextStyle(color: _cocoa, fontSize: 13),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+          final editButton = FilledButton.icon(
+            onPressed: _saving ? null : _saveProfile,
+            icon: _saving
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(Icons.edit_outlined, size: 18),
+            label: Text(_saving ? 'Saving...' : 'Edit Account'),
+            style: FilledButton.styleFrom(
+              backgroundColor: _violet,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 15),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
+          );
+          if (compact) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                identity,
+                const SizedBox(height: 18),
+                SizedBox(width: double.infinity, child: editButton),
+              ],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: identity),
+              const SizedBox(width: 16),
+              editButton,
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _settingsTile({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+    bool last = false,
+  }) {
+    return Material(
+      color: const Color(0xFFFFFCF8),
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+          decoration: BoxDecoration(
+            border: Border.all(color: const Color(0xFFE8DED3)),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Row(
+            children: [
+              Icon(icon, color: _violet, size: 29),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: _cocoaDark,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF796B60),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right, color: _cocoa, size: 25),
+            ],
           ),
         ),
-      ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final account = _profile ?? widget.user.toJson();
+    final name = _display('${account['full_name'] ?? widget.user.name}');
+    final email = _display('${account['email'] ?? widget.user.email}');
+    final role = _display('${account['role'] ?? widget.user.role}');
+    final status = _display('${account['status'] ?? widget.user.status}');
+    final createdAt = account['created_at'];
+    final memberSinceDate = createdAt == null
+        ? 'Not available'
+        : fmtDateTime(createdAt).replaceAll(' · ', ', ');
+    final imageUrl = _imageUrl(_picturePath ?? widget.user.profilePicture);
+
+    return Container(
+      color: _page,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final wide = constraints.maxWidth >= 980;
+          final accountCard = _infoCard(
+            title: 'Account Information',
+            icon: Icons.admin_panel_settings_outlined,
+            children: [
+              _infoRow(Icons.shield_outlined, 'Account Role', roleLabel(role)),
+              _infoRow(Icons.verified_user_outlined, 'Account Status', status),
+              _infoRow(
+                Icons.calendar_month_outlined,
+                'Member Since',
+                memberSinceDate,
+              ),
+              _infoRow(
+                Icons.fingerprint,
+                'Account ID',
+                widget.user.id,
+                last: true,
+              ),
+            ],
+          );
+          final contactCard = _infoCard(
+            title: 'Contact & Address',
+            icon: Icons.contact_mail_outlined,
+            children: [
+              _infoRow(Icons.email_outlined, 'Email Address', email),
+              _infoRow(
+                Icons.phone_outlined,
+                'Contact Number',
+                _display(_contact.text),
+              ),
+              _infoRow(
+                Icons.location_on_outlined,
+                'Address',
+                _display(_address.text),
+                last: true,
+              ),
+            ],
+          );
+
+          return SingleChildScrollView(
+            padding: EdgeInsets.all(wide ? 28 : 16),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1500),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 5,
+                          height: 24,
+                          decoration: BoxDecoration(
+                            color: _violet,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Manage your administrator account and access',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: Color(0xFF796B60),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Refresh Account',
+                          onPressed: _loading ? null : _loadProfile,
+                          icon: _loading
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.refresh, color: _cocoa),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 24),
+                    if (_loading)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 80),
+                        child: Center(
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      )
+                    else ...[
+                      if (_error != null)
+                        Container(
+                          margin: const EdgeInsets.only(bottom: 16),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFF3D9),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: const Color(0xFFE7C97A)),
+                          ),
+                          child: const Text(
+                            'Showing cached account information.',
+                            style: TextStyle(color: _cocoa, fontSize: 12),
+                          ),
+                        ),
+                      _profileSummary(
+                        name: name,
+                        email: email,
+                        role: role,
+                        memberSince: 'Member since $memberSinceDate',
+                        imageUrl: imageUrl,
+                      ),
+                      const SizedBox(height: 22),
+                      if (wide)
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: accountCard),
+                            const SizedBox(width: 20),
+                            Expanded(child: contactCard),
+                          ],
+                        )
+                      else ...[
+                        accountCard,
+                        const SizedBox(height: 18),
+                        contactCard,
+                      ],
+                      const SizedBox(height: 22),
+                      _infoCard(
+                        title: 'Security Settings',
+                        icon: Icons.lock_outline,
+                        children: [
+                          _settingsTile(
+                            icon: Icons.lock_outline,
+                            title: 'Update Password',
+                            subtitle: 'Change the password used to access the admin portal',
+                            onTap: _changePassword,
+                            last: true,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }

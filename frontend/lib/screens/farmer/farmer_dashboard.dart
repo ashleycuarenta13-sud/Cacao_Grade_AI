@@ -18,6 +18,7 @@ import 'package:cacao/models/models.dart';
 
 import 'package:cacao/providers/pending_uploads.dart';
 
+import 'package:cacao/services/camera_capture.dart';
 import 'package:cacao/services/pick_image.dart';
 
 import 'package:cacao/providers/state.dart';
@@ -25,8 +26,6 @@ import 'package:cacao/providers/state.dart';
 import 'package:cacao/theme.dart';
 
 import 'package:cacao/widgets/widgets.dart';
-
-import 'package:cacao/routes/app_routes.dart';
 
 import 'package:cacao/screens/report/report_form_screen.dart';
 
@@ -64,7 +63,9 @@ class FarmerDashboard extends ConsumerWidget {
 
         NavItem(Icons.inventory_2_outlined, 'Batch History'),
 
-        NavItem(Icons.person_outline, 'My Profile'),
+        NavItem(Icons.report_problem_outlined, 'Report an Issue'),
+
+        NavItem(Icons.person_outline, 'Account Settings'),
       ],
 
       titles: const [
@@ -74,7 +75,10 @@ class FarmerDashboard extends ConsumerWidget {
 
         'Batch History',
 
-        'My Profile',
+        // Uses the same shell header (breadcrumb + title) as Batch History.
+        'Report an Issue',
+
+        'Account Settings',
       ],
 
       pageBuilder: (context, i, goTo) {
@@ -87,6 +91,9 @@ class FarmerDashboard extends ConsumerWidget {
 
           case 2:
             return _History(goTo: (index) => goTo(index));
+
+          case 3:
+            return const ReportFormScreen();
 
           default:
             return const ProfileScreen();
@@ -400,6 +407,7 @@ class _Overview extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final batchesAsync = ref.watch(serverBatchesProvider);
     final trendsAsync = ref.watch(trendsProvider);
+    final reportsAsync = ref.watch(myIssueReportsProvider);
 
     final batches = switch (batchesAsync) {
       AsyncData(value: final value) => value,
@@ -447,10 +455,14 @@ class _Overview extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Container(
+          // A full-width constraint stops the stacked hero from shrinking to
+          // its content and leaving the background uncovered on wide layouts.
+          width: double.infinity,
           // The hero must grow with its content on phone-width layouts; a
           // fixed 245px height overflowed the wrapped buttons and copy.
           constraints: const BoxConstraints(minHeight: 245),
           decoration: BoxDecoration(
+            color: AppColors.brown900,
             borderRadius: BorderRadius.circular(22),
             boxShadow: [
               BoxShadow(
@@ -466,10 +478,11 @@ class _Overview extends ConsumerWidget {
               // Background layers fill whatever height the hero content needs.
               alignment: Alignment.centerLeft,
               children: [
-                // Full hero background image
+                // Full hero background image; cover crops instead of stretching.
                 Positioned.fill(
                   child: Image.asset(
                     'assets/images/cacao-beans.png',
+                    alignment: Alignment.center,
                     fit: BoxFit.cover,
                   ),
                 ),
@@ -481,9 +494,9 @@ class _Overview extends ConsumerWidget {
                         begin: Alignment.centerLeft,
                         end: Alignment.centerRight,
                         colors: [
-                          AppColors.brown950.withValues(alpha: 0.90),
-                          AppColors.brown950.withValues(alpha: 0.70),
-                          AppColors.brown950.withValues(alpha: 0.35),
+                          AppColors.brown950.withValues(alpha: 0.92),
+                          AppColors.brown950.withValues(alpha: 0.74),
+                          AppColors.brown950.withValues(alpha: 0.52),
                         ],
                       ),
                     ),
@@ -537,10 +550,7 @@ class _Overview extends ConsumerWidget {
                           ),
 
                           TextButton.icon(
-                            onPressed: () => Navigator.push(
-                              context,
-                              AppRoutes.page(const ReportFormScreen()),
-                            ),
+                            onPressed: () => goTo(3),
                             icon: const Icon(
                               Icons.report_problem_outlined,
                               size: 17,
@@ -690,6 +700,13 @@ class _Overview extends ConsumerWidget {
         if (trendsAsync is AsyncData)
           _FermentationDonutCard(counts: counts, total: totalResults),
 
+        const SizedBox(height: 22),
+        _IssueReportsSummaryCard(
+          reportsAsync: reportsAsync,
+          onOpen: () => goTo(3),
+          onRetry: () => ref.invalidate(myIssueReportsProvider),
+        ),
+
         if (batchesAsync is AsyncData && batches.isNotEmpty) ...[
           const SizedBox(height: 22),
           SurfaceCard(
@@ -722,6 +739,112 @@ class _Overview extends ConsumerWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+/// Compact issue-report summary on the Farmer dashboard. It stays small even
+/// when there are many reports: only the three newest titles are shown.
+class _IssueReportsSummaryCard extends StatelessWidget {
+  final AsyncValue<List<IssueReport>> reportsAsync;
+  final VoidCallback onOpen;
+  final VoidCallback onRetry;
+
+  const _IssueReportsSummaryCard({
+    required this.reportsAsync,
+    required this.onOpen,
+    required this.onRetry,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final reports = reportsAsync.value ?? const <IssueReport>[];
+
+    return SurfaceCard(
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SectionHeading(
+            compact: true,
+            title: 'Issue Reports',
+            subtitle: 'Your recently submitted reports.',
+            trailing: TextButton(
+              onPressed: onOpen,
+              child: const Text('View All'),
+            ),
+          ),
+          if (reportsAsync.isLoading)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: EmptyNote('Loading your reports…'),
+            )
+          else if (reportsAsync.hasError)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: EmptyNote('Your reports could not be loaded.'),
+                  ),
+                  TextButton(
+                    onPressed: onRetry,
+                    child: const Text('Try Again'),
+                  ),
+                ],
+              ),
+            )
+          else if (reports.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 4),
+              child: EmptyNote('No reports submitted yet.'),
+            )
+          else
+            for (final report in reports.take(3))
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            report.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: p.text,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${report.category} · ${fmtDate(report.createdAt)}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 10.5, color: p.muted),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    IssueReportStatusBadge(report.status),
+                  ],
+                ),
+              ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: onOpen,
+              icon: const Icon(Icons.report_problem_outlined, size: 16),
+              label: const Text('Report an Issue'),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1965,22 +2088,44 @@ class _ClassifyState extends ConsumerState<_Classify> {
     try {
       final picked = await pickCacaoImage(source);
       if (picked == null) return;
-
-      setState(() {
-        _bytes = picked.bytes;
-        _fileName = picked.fileName;
-        _size = picked.size;
-        _draftId = null;
-        _result = null;
-        _saved = false;
-        _progressStep = '';
-      });
-      _msg('Image ready for submission.');
+      _applyPickedImage(picked);
     } on ImagePickException catch (error) {
       _msg(error.message, error: true);
     } catch (_) {
       _msg('Could not read that image. Please try another one.', error: true);
     }
+  }
+
+  Future<void> _pickCamera() async {
+    if (_busy) return;
+
+    try {
+      final picked = await captureCacaoImage(context);
+      if (picked == null) return;
+      _applyPickedImage(picked);
+    } on ImagePickException catch (error) {
+      _msg(error.message, error: true);
+    } on CameraUnavailableException catch (error) {
+      _msg(error.message, error: true);
+    } catch (_) {
+      _msg(
+        'Camera is unavailable or access was denied. Try Choose Image instead.',
+        error: true,
+      );
+    }
+  }
+
+  void _applyPickedImage(PickedImage picked) {
+    setState(() {
+      _bytes = picked.bytes;
+      _fileName = picked.fileName;
+      _size = picked.size;
+      _draftId = null;
+      _result = null;
+      _saved = false;
+      _progressStep = '';
+    });
+    _msg('Image ready for submission.');
   }
 
   void _remove() {
@@ -2644,109 +2789,213 @@ class _ClassifyState extends ConsumerState<_Classify> {
                   ),
                   child: Column(
                     children: [
-                      Icon(
-                        Icons.cloud_upload_outlined,
-                        size: 38,
-                        color: p.accent,
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        'Upload Cut-Test Photo',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          color: p.text,
+                      if (_bytes == null) ...[
+                        Icon(
+                          Icons.cloud_upload_outlined,
+                          size: 38,
+                          color: p.accent,
                         ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Choose a clear image of the cut cacao beans.',
-                        style: TextStyle(fontSize: 12, color: p.muted),
-                      ),
-                      Text(
-                        'JPG or PNG · Maximum 10 MB',
-                        style: TextStyle(fontSize: 11, color: p.muted),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'AI quality notes and recommendations are generated '
-                        'from the classification result.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 11, color: p.muted),
-                      ),
-                      const SizedBox(height: 12),
-                      Wrap(
-                        alignment: WrapAlignment.center,
-                        spacing: 10,
-                        runSpacing: 10,
-                        children: [
-                          FilledButton.icon(
-                            onPressed: _busy
-                                ? null
-                                : () => _pick(ImageSource.camera),
-                            icon: const Icon(
-                              Icons.photo_camera_outlined,
-                              size: 18,
-                            ),
-                            label: const Text('Capture Photo'),
+                        const SizedBox(height: 5),
+                        Text(
+                          'Upload Cut-Test Photo',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: p.text,
                           ),
-                          OutlinedButton.icon(
-                            onPressed: _busy
-                                ? null
-                                : () => _pick(ImageSource.gallery),
-                            icon: const Icon(
-                              Icons.photo_library_outlined,
-                              size: 18,
-                            ),
-                            label: const Text('Choose Image'),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-
-                if (_bytes != null) ...[
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
-                        child: Image.memory(
-                          _bytes!,
-                          width: 56,
-                          height: 56,
-                          fit: BoxFit.cover,
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        const SizedBox(height: 2),
+                        Text(
+                          'Choose a clear image of the cut cacao beans.',
+                          style: TextStyle(fontSize: 12, color: p.muted),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'JPG or PNG · Maximum 10 MB',
+                          style: TextStyle(fontSize: 11, color: p.muted),
+                        ),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: 10,
+                          runSpacing: 10,
                           children: [
-                            Text(
-                              _fileName ?? '',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontWeight: FontWeight.w800,
-                                color: p.text,
+                            FilledButton.icon(
+                              onPressed: _busy ? null : _pickCamera,
+                              icon: const Icon(
+                                Icons.photo_camera_outlined,
+                                size: 18,
                               ),
+                              label: const Text('Capture Photo'),
                             ),
-                            Text(
-                              _fmtSize(_size),
-                              style: TextStyle(fontSize: 11, color: p.muted),
+                            OutlinedButton.icon(
+                              onPressed: _busy
+                                  ? null
+                                  : () => _pick(ImageSource.gallery),
+                              icon: const Icon(
+                                Icons.photo_library_outlined,
+                                size: 18,
+                              ),
+                              label: const Text('Choose Image'),
                             ),
                           ],
                         ),
-                      ),
-                      IconButton(
-                        tooltip: 'Remove image',
-                        onPressed: _busy ? null : _remove,
-                        icon: const Icon(Icons.close),
-                      ),
+                      ] else ...[
+                        LayoutBuilder(
+                          builder: (context, previewBox) {
+                            final sideBySide = previewBox.maxWidth >= 660;
+                            final imageWidth = sideBySide
+                                ? (previewBox.maxWidth * 0.46)
+                                      .clamp(320.0, 392.0)
+                                      .toDouble()
+                                : math
+                                      .min(previewBox.maxWidth, 392.0)
+                                      .toDouble();
+                            final imageHeight = (imageWidth * 0.68)
+                                .clamp(220.0, 280.0)
+                                .toDouble();
+
+                            final fileName = _fileName ?? '';
+                            final dot = fileName.lastIndexOf('.');
+                            final fileType =
+                                dot >= 0 && dot < fileName.length - 1
+                                ? fileName.substring(dot + 1).toUpperCase()
+                                : 'IMAGE';
+
+                            // A contain-fit frame keeps the whole cut-test
+                            // photo visible without stretching or upscaling it.
+                            final preview = Container(
+                              width: imageWidth,
+                              height: imageHeight,
+                              decoration: BoxDecoration(
+                                color: p.card,
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Center(
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxWidth: imageWidth,
+                                    maxHeight: imageHeight,
+                                  ),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: Image.memory(
+                                      _bytes!,
+                                      fit: BoxFit.contain,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            );
+
+                            final details = Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Icon(
+                                      Icons.image_outlined,
+                                      size: 16,
+                                      color: p.accent,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      'Selected Photo',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w800,
+                                        color: p.accent,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  fileName,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                    color: p.text,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  '${_fmtSize(_size)} · $fileType',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: p.muted,
+                                  ),
+                                ),
+                                const SizedBox(height: 14),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
+                                    FilledButton.icon(
+                                      onPressed: _busy
+                                          ? null
+                                          : () => _pick(ImageSource.gallery),
+                                      icon: const Icon(
+                                        Icons.upload_outlined,
+                                        size: 18,
+                                      ),
+                                      label: const Text('Upload Another'),
+                                    ),
+                                    TextButton.icon(
+                                      onPressed: _busy ? null : _remove,
+                                      icon: const Icon(
+                                        Icons.delete_outline,
+                                        size: 18,
+                                      ),
+                                      label: const Text('Remove'),
+                                      style: TextButton.styleFrom(
+                                        foregroundColor: AppColors.red,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  'JPG or PNG · Maximum 10 MB',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: p.muted,
+                                  ),
+                                ),
+                              ],
+                            );
+
+                            if (sideBySide) {
+                              return Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  preview,
+                                  const SizedBox(width: 18),
+                                  Container(
+                                    width: 1,
+                                    height: imageHeight * 0.86,
+                                    color: p.border.withValues(alpha: 0.7),
+                                  ),
+                                  const SizedBox(width: 18),
+                                  Expanded(child: details),
+                                ],
+                              );
+                            }
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Center(child: preview),
+                                const SizedBox(height: 16),
+                                details,
+                              ],
+                            );
+                          },
+                        ),
+                      ],
                     ],
                   ),
-                ],
+                ),
 
                 if (_busy) ...[
                   const SizedBox(height: 14),
@@ -4419,4 +4668,3 @@ class _HistoryTile extends StatelessWidget {
     );
   }
 }
-

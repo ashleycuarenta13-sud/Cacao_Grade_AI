@@ -118,6 +118,20 @@ final adminActivitiesProvider =
   return CacaoApi.fetchAdminActivities();
 });
 
+/// Issue reports owned by the signed-in Farmer (`GET /api/reports/issues`).
+final myIssueReportsProvider = FutureProvider<List<IssueReport>>((ref) async {
+  final rows = await CacaoApi.fetchMyIssueReports();
+  return rows.map(IssueReport.fromJson).toList();
+});
+
+/// Every submitted issue report for Admin review (admins only).
+final adminIssueReportsProvider = FutureProvider<List<IssueReport>>((
+  ref,
+) async {
+  final rows = await CacaoApi.fetchAdminIssueReports();
+  return rows.map(IssueReport.fromJson).toList();
+});
+
 /// Reloads [usersProvider] from `GET /api/admin/users` (admins only).
 ///
 /// Shared by the landing page's post-login load and by the admin console

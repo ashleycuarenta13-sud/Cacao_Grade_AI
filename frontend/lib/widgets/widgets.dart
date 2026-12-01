@@ -322,6 +322,54 @@ class StatusBadge extends StatelessWidget {
   }
 }
 
+/// Restrained, distinct styling for the three issue-report review states.
+///
+/// The regular [StatusBadge] is tuned for batch classification states; issue
+/// reports have a smaller, calmer pill so they read well in compact lists.
+class IssueReportStatusBadge extends StatelessWidget {
+  final String status;
+
+  const IssueReportStatusBadge(this.status, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final normalized = status.trim().toLowerCase();
+    final color = switch (normalized) {
+      'open' => AppColors.amber,
+      'in progress' => AppColors.violet,
+      'resolved' => AppColors.green,
+      _ => AppColors.brown700,
+    };
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            status,
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w800,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class EmptyNote extends StatelessWidget {
   final String message;
 

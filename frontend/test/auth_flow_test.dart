@@ -9,6 +9,7 @@ import 'package:cacao/app.dart';
 import 'package:cacao/screens/admin/admin_dashboard.dart';
 import 'package:cacao/theme.dart';
 import 'package:cacao/widgets/dashboard_shell.dart';
+import 'package:cacao/widgets/widgets.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -105,6 +106,8 @@ Dio buildMockClient({
   List<Map<String, dynamic>>? users,
   List<Map<String, dynamic>> batches = const [_batchJson, _riskyBatchJson],
   List<Map<String, dynamic>> activityRows = const [],
+  List<Map<String, dynamic>> issueReports = const [],
+  List<Map<String, dynamic>>? reportStatusCalls,
 
   /// When set, `POST /api/classify` answers with this status instead of
   /// succeeding — used to drive the offline/pending-queue tests from
@@ -141,6 +144,36 @@ Dio buildMockClient({
 }) {
   return fakeBackend((request) async {
     const headers = {'content-type': 'application/json'};
+
+    // PATCH /api/admin/reports/issues/{id}/status - admin review.
+    final reportStatus = RegExp(r'^/api/admin/reports/issues/(\d+)/status$')
+        .firstMatch(request.url.path);
+    if (request.method == 'PATCH' && reportStatus != null) {
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      final status = '${body['status'] ?? ''}';
+      reportStatusCalls?.add({
+        'id': int.parse(reportStatus.group(1)!),
+        'status': status,
+      });
+      return http.Response(
+        jsonEncode({
+          'status': 'success',
+          'data': {
+            'id': int.parse(reportStatus.group(1)!),
+            'farmer_id': 7,
+            'title': 'Wrong grade for batch',
+            'category': 'Wrong Grade Result',
+            'location': 'North Plot',
+            'description': 'The saved cut test does not match the grade.',
+            'status': status,
+            'created_at': '2026-12-01T08:30:00Z',
+            'updated_at': '2026-12-01T08:30:00Z',
+          },
+        }),
+        200,
+        headers: headers,
+      );
+    }
 
     // PATCH /api/admin/users/{id} - role assignment, admins only.
     final roleChange = RegExp(r'^/api/admin/users/(\d+)$')
@@ -361,6 +394,29 @@ Dio buildMockClient({
           headers: headers,
         );
 
+      case '/api/admin/reports/issues':
+        return http.Response(
+          jsonEncode({
+            'status': 'success',
+            'count': issueReports.length,
+            'data': issueReports,
+          }),
+          200,
+          headers: headers,
+        );
+
+      // The Farmer dashboard and Report an Issue page watch the same provider.
+      case '/api/reports/issues':
+        return http.Response(
+          jsonEncode({
+            'status': 'success',
+            'count': issueReports.length,
+            'data': issueReports,
+          }),
+          200,
+          headers: headers,
+        );
+
       // Part D: the backend stores the photo, runs the CNN, writes the
       // quality note/recommendation, and answers with that payload.
       case '/api/classify':
@@ -551,25 +607,28 @@ void main() {
 
     // Activity 2, Part A - "bottom navigation and role-based routing".
     expect(find.byType(NavigationBar), findsOneWidget);
-    expect(find.byType(NavigationDestination), findsNWidgets(4));
+    expect(find.byType(NavigationDestination), findsNWidgets(5));
 
     // The sidebar is gone at this width; its entries moved into the bar.
     expect(find.text('Back to Home'), findsNothing);
     final nav = find.byType(NavigationBar);
+    final destinationFinder = find.byType(NavigationDestination);
+    final labels = List<String>.generate(destinationFinder.evaluate().length, (
+      i,
+    ) {
+      return tester
+          .widget<NavigationDestination>(destinationFinder.at(i))
+          .label;
+    });
+    expect(labels, [
+      'Dashboard',
+      'Classify Beans',
+      'Batch History',
+      'Report an Issue',
+      'Account Settings',
+    ]);
     expect(
       find.descendant(of: nav, matching: exactText('Dashboard')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: nav, matching: exactText('Classify Beans')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: nav, matching: exactText('Batch History')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: nav, matching: exactText('My Profile')),
       findsOneWidget,
     );
 
@@ -615,15 +674,111 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(NavigationBar),
+        matching: find.byIcon(Icons.report_problem_outlined),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Report an Issue uses the same shell header as Batch History: the
+    // breadcrumb and page title live in the portal top bar, not the body.
+    final shell = tester.widget<DashboardShell>(find.byType(DashboardShell));
+    expect(shell.breadcrumb, 'Workspace / Farmer Portal');
+    expect(shell.titles[3], 'Report an Issue');
+    expect(find.text('Workspace / Farmer Portal'), findsOneWidget);
+    expect(find.text('Home / Report an Issue'), findsNothing);
+    expect(find.text('Submit a Report'), findsOneWidget);
+    expect(find.text('My Reports'), findsOneWidget);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
         matching: find.byIcon(Icons.person_outline),
       ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('My Profile'), findsWidgets);
+    expect(find.text('Account Settings'), findsWidgets);
   });
 
-  testWidgets('the admin portal fits five destinations on a phone', (
+  testWidgets('farmer sidebar order puts Report an Issue before settings', (
+    tester,
+  ) async {
+    useWideScreen(tester);
+    await pumpApp(tester);
+    await fillAndSubmitLogin(tester);
+
+    final report = find.text('Report an Issue').first;
+    final settings = find.text('Account Settings').first;
+    expect(report, findsOneWidget);
+    expect(settings, findsOneWidget);
+    expect(find.text('My Profile'), findsNothing);
+    expect(
+      tester.getCenter(report).dy,
+      lessThan(tester.getCenter(settings).dy),
+    );
+
+    await tester.tap(report);
+    await tester.pumpAndSettle();
+    final shell = tester.widget<DashboardShell>(find.byType(DashboardShell));
+    expect(shell.titles[3], 'Report an Issue');
+    expect(find.text('Workspace / Farmer Portal'), findsOneWidget);
+    expect(find.text('Home / Report an Issue'), findsNothing);
+    expect(find.text('Submit a Report'), findsOneWidget);
+
+    await tester.tap(settings);
+    await tester.pumpAndSettle();
+    expect(find.text('Account Settings'), findsWidgets);
+  });
+
+  testWidgets('Report an Issue reuses the Batch History page header', (
+    tester,
+  ) async {
+    useWideScreen(tester);
+    await pumpApp(tester);
+    await fillAndSubmitLogin(tester);
+
+    // The shell renders the page title at 20px/w800; no Report an Issue body
+    // heading shares that style, so this isolates the top-bar title text.
+    Finder headerTitle(String title) => find.byWidgetPredicate(
+      (widget) =>
+          widget is Text &&
+          widget.data == title &&
+          widget.style?.fontSize == 20 &&
+          widget.style?.fontWeight == FontWeight.w800,
+    );
+
+    await tester.tap(find.text('Batch History').first);
+    await tester.pumpAndSettle();
+
+    expect(headerTitle('Batch History'), findsOneWidget);
+    final batchBreadcrumb = tester.getRect(
+      find.text('Workspace / Farmer Portal'),
+    );
+    final batchTitle = tester.getRect(headerTitle('Batch History'));
+
+    await tester.tap(find.text('Report an Issue').first);
+    await tester.pumpAndSettle();
+
+    expect(headerTitle('Report an Issue'), findsOneWidget);
+    final reportBreadcrumb = tester.getRect(
+      find.text('Workspace / Farmer Portal'),
+    );
+    final reportTitle = tester.getRect(headerTitle('Report an Issue'));
+
+    // Same shell header: identical breadcrumb and title geometry.
+    expect(reportBreadcrumb.top, batchBreadcrumb.top);
+    expect(reportBreadcrumb.height, batchBreadcrumb.height);
+    expect(reportTitle.top, batchTitle.top);
+    expect(reportTitle.height, batchTitle.height);
+    expect(reportTitle.left, batchTitle.left);
+
+    // The old body-level heading and breadcrumb are gone.
+    expect(find.text('Home / Report an Issue'), findsNothing);
+    expect(find.text('Submit a Report'), findsOneWidget);
+    expect(find.text('My Reports'), findsOneWidget);
+  });
+
+  testWidgets('the admin portal fits all destinations on a phone', (
     tester,
   ) async {
     CacaoApi.client = buildMockClient(user: _adminJson);
@@ -635,7 +790,23 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(NavigationBar), findsOneWidget);
-    expect(find.byType(NavigationDestination), findsNWidgets(5));
+    expect(find.byType(NavigationDestination), findsNWidgets(6));
+    final destinationFinder = find.byType(NavigationDestination);
+    final labels = List<String>.generate(destinationFinder.evaluate().length, (
+      i,
+    ) {
+      return tester
+          .widget<NavigationDestination>(destinationFinder.at(i))
+          .label;
+    });
+    expect(labels, [
+      'Dashboard Overview',
+      'User Administration',
+      'Batch Records Management',
+      'Classification Records',
+      'Issue Reports',
+      'Account Settings',
+    ]);
 
     await tester.tap(
       find.descendant(
@@ -646,6 +817,51 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('User Administration'), findsWidgets);
+  });
+
+  testWidgets('admin can review an issue report and change its status', (
+    tester,
+  ) async {
+    final statusCalls = <Map<String, dynamic>>[];
+    const report = {
+      'id': 42,
+      'farmer_id': 7,
+      'title': 'Wrong grade for batch',
+      'category': 'Wrong Grade Result',
+      'location': 'North Plot',
+      'description': 'The saved cut test does not match the grade.',
+      'status': 'Open',
+      'farmer_name': 'Test Farmer',
+      'farmer_email': 'farmer@example.com',
+      'created_at': '2026-12-01T08:30:00Z',
+      'updated_at': '2026-12-01T08:30:00Z',
+    };
+    CacaoApi.client = buildMockClient(
+      user: _adminJson,
+      issueReports: [report],
+      reportStatusCalls: statusCalls,
+    );
+    useWideScreen(tester);
+    await pumpApp(tester);
+    await fillAndSubmitLogin(tester, email: 'admin@example.com');
+
+    await tester.tap(find.text('Issue Reports').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Issue Reports'), findsWidgets);
+    expect(find.widgetWithText(SectionHeading, 'Issue Reports'), findsNothing);
+    expect(find.text('Wrong grade for batch'), findsOneWidget);
+
+    final statusDropdown = find.byKey(const ValueKey('issue-status-42'));
+    await tester.ensureVisible(statusDropdown);
+    await tester.tap(statusDropdown);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Resolved').last);
+    await tester.pumpAndSettle();
+
+    expect(statusCalls, hasLength(1));
+    expect(statusCalls.single['status'], 'Resolved');
+    expect(find.text('Report marked as Resolved.'), findsOneWidget);
   });
 
   // Activity 2, Part E names network dependency as the main risk and asks that
@@ -727,6 +943,167 @@ void main() {
     expect(await notifier.flush(), 1);
     expect(container.read(pendingUploadsProvider), isEmpty);
     expect(calls, hasLength(2));
+  });
+
+  /// A container that already has a signed-in account, used to model a
+  /// re-login on the same device.
+  Future<ProviderContainer> signedInContainer({
+    required AppUser user,
+    required String token,
+  }) {
+    return makeContainer(
+      seed: {
+        'cacao_auth_token': token,
+        'ACC_auth_user': jsonEncode(user.toJson()),
+      },
+    );
+  }
+
+  test(
+    'a re-login that rotates the token still replays the same queue',
+    () async {
+      final calls = <int>[];
+      CacaoApi.client = buildMockClient(
+        classifyStatus: 503,
+        classifyCalls: calls,
+      );
+      final farmer = AppUser.fromJson(_farmerJson);
+      final container = await signedInContainer(
+        user: farmer,
+        token: 'old-token',
+      );
+      final notifier = container.read(pendingUploadsProvider.notifier);
+
+      await notifier.enqueue(
+        imageBytes: queuedPhoto().imageBytes,
+        fileName: 'cut-test.jpg',
+        batchName: 'Queued Before Re-login',
+      );
+      expect(await notifier.flush(), 0);
+
+      // The account keeps its id, but the backend issues a brand-new token.
+      await CacaoApi.saveToken('rotated-token');
+      await container.read(authProvider.notifier).signIn(farmer);
+
+      CacaoApi.client = buildMockClient(classifyCalls: calls);
+      expect(await notifier.flush(), 1);
+      expect(container.read(pendingUploadsProvider), isEmpty);
+    },
+  );
+
+  test('a re-login cannot replay another account\'s queue', () async {
+    CacaoApi.client = buildMockClient(classifyStatus: 503);
+    final first = AppUser.fromJson(_farmerJson);
+    final container = await signedInContainer(
+      user: first,
+      token: 'first-token',
+    );
+    final notifier = container.read(pendingUploadsProvider.notifier);
+
+    await notifier.enqueue(
+      imageBytes: queuedPhoto().imageBytes,
+      fileName: 'cut-test.jpg',
+      batchName: 'First Farmer Batch',
+    );
+    expect(await notifier.flush(), 0);
+
+    // A different account signs in on the same device.
+    final second = AppUser(
+      id: '2',
+      name: 'Second Farmer',
+      email: 'second@example.com',
+    );
+    await CacaoApi.saveToken('second-token');
+    await container.read(authProvider.notifier).signIn(second);
+
+    CacaoApi.client = buildMockClient();
+    expect(await notifier.flush(), 0);
+    expect(container.read(pendingUploadsProvider), hasLength(1));
+    expect(
+      container.read(pendingUploadsProvider).single.batchName,
+      'First Farmer Batch',
+    );
+  });
+
+  test('owner matching prefers the stable account id over the token', () {
+    PendingUpload item({String? ownerId, String? ownerKey}) => PendingUpload(
+      id: 'x',
+      batchName: 'Batch',
+      fileName: 'cut-test.jpg',
+      imageBytes: Uint8List(0),
+      queuedAt: DateTime(2026),
+      ownerId: ownerId,
+      ownerKey: ownerKey,
+    );
+
+    // Same account, freshly rotated token: the queue still belongs to it.
+    expect(
+      pendingUploadBelongsToOwner(
+        item(ownerId: '1', ownerKey: 'old'),
+        const PendingUploadOwner(userId: '1', tokenKey: 'new'),
+      ),
+      isTrue,
+    );
+    // Different account never inherits it, even with a colliding fingerprint.
+    expect(
+      pendingUploadBelongsToOwner(
+        item(ownerId: '1', ownerKey: 'shared'),
+        const PendingUploadOwner(userId: '2', tokenKey: 'shared'),
+      ),
+      isFalse,
+    );
+    // Legacy token-only entries still require the same token.
+    expect(
+      pendingUploadBelongsToOwner(
+        item(ownerKey: 'old'),
+        const PendingUploadOwner(userId: '1', tokenKey: 'new'),
+      ),
+      isFalse,
+    );
+    expect(
+      pendingUploadBelongsToOwner(
+        item(ownerKey: 'old'),
+        const PendingUploadOwner(userId: '1', tokenKey: 'old'),
+      ),
+      isTrue,
+    );
+    // Legacy unbound entries replay whenever a session is present.
+    expect(
+      pendingUploadBelongsToOwner(
+        item(),
+        const PendingUploadOwner(userId: '1'),
+      ),
+      isTrue,
+    );
+  });
+
+  test('an expired session keeps the photo queued for re-login', () async {
+    CacaoApi.client = buildMockClient(classifyStatus: 401);
+    final farmer = AppUser.fromJson(_farmerJson);
+    final container = await signedInContainer(
+      user: farmer,
+      token: 'expired-token',
+    );
+    final notifier = container.read(pendingUploadsProvider.notifier);
+
+    await notifier.enqueue(
+      imageBytes: queuedPhoto().imageBytes,
+      fileName: 'cut-test.jpg',
+      batchName: 'Expired Session Batch',
+    );
+    await notifier.flush();
+
+    // An expired token is recoverable, so the photo is not rejected forever.
+    expect(container.read(pendingUploadsProvider), hasLength(1));
+    expect(container.read(pendingUploadsProvider).single.permanent, isFalse);
+
+    // Re-login issues working credentials and the photo goes through.
+    await CacaoApi.saveToken('fresh-token');
+    await container.read(authProvider.notifier).signIn(farmer);
+    CacaoApi.client = buildMockClient();
+
+    expect(await notifier.flush(), 1);
+    expect(container.read(pendingUploadsProvider), isEmpty);
   });
 
   test(
@@ -1459,36 +1836,37 @@ void main() {
     expect(find.text('Login'), findsWidgets);
   });
 
-  testWidgets('backend unavailable during restore shows retry and keeps token', (
-    tester,
-  ) async {
-    useWideScreen(tester);
-    CacaoApi.client = buildMockClient(profileUnavailable: true);
-    SharedPreferences.setMockInitialValues({
-      'ACC_auth_user': jsonEncode({
-        'id': '1',
-        'name': 'Rico Respecia',
-        'email': 'rico@example.com',
-        'role': 'Farmer',
-        'status': 'Active',
-      }),
-      'cacao_auth_token': 'stored-token',
-    });
-    final prefs = await SharedPreferences.getInstance();
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [prefsProvider.overrideWithValue(prefs)],
-        child: const CacaoGradeApp(),
-      ),
-    );
-    await tester.pumpAndSettle();
+  testWidgets(
+    'backend unavailable during restore shows retry and keeps token',
+    (tester) async {
+      useWideScreen(tester);
+      CacaoApi.client = buildMockClient(profileUnavailable: true);
+      SharedPreferences.setMockInitialValues({
+        'ACC_auth_user': jsonEncode({
+          'id': '1',
+          'name': 'Rico Respecia',
+          'email': 'rico@example.com',
+          'role': 'Farmer',
+          'status': 'Active',
+        }),
+        'cacao_auth_token': 'stored-token',
+      });
+      final prefs = await SharedPreferences.getInstance();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [prefsProvider.overrideWithValue(prefs)],
+          child: const CacaoGradeApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('Session Verification Unavailable'), findsOneWidget);
-    expect(find.text('Retry'), findsOneWidget);
-    expect(find.text('Dashboard'), findsNothing);
-    expect(prefs.getString('cacao_auth_token'), 'stored-token');
-    expect(prefs.getString('ACC_auth_user'), isNotNull);
-  });
+      expect(find.text('Session Verification Unavailable'), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
+      expect(find.text('Dashboard'), findsNothing);
+      expect(prefs.getString('cacao_auth_token'), 'stored-token');
+      expect(prefs.getString('ACC_auth_user'), isNotNull);
+    },
+  );
 
   testWidgets('startup without persisted token does not call validation', (
     tester,
@@ -1569,9 +1947,9 @@ void main() {
     final container = ProviderScope.containerOf(
       tester.element(find.byType(MaterialApp)),
     );
-    await container.read(authProvider.notifier).signIn(
-          CacaoApi.userFromApi(_adminJson),
-        );
+    await container
+        .read(authProvider.notifier)
+        .signIn(CacaoApi.userFromApi(_adminJson));
     await tester.pumpAndSettle();
 
     expect(find.text('Dashboard Overview'), findsWidgets);

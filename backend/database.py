@@ -756,6 +756,41 @@ def init_db():
         ON activity_logs (user_id)
     """)
 
+    # Farmer-submitted issue reports. The status set is explicit so the Farmer
+    # list and the Admin review page always render the same labels.
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS issue_reports (
+            id SERIAL PRIMARY KEY,
+            farmer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            title TEXT NOT NULL,
+            category TEXT NOT NULL,
+            location TEXT NOT NULL,
+            description TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'Open',
+            client_request_id TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            CONSTRAINT issue_reports_status_check
+                CHECK (status IN ('Open', 'In Progress', 'Resolved'))
+        )
+    """)
+
+    cursor.execute("""
+        CREATE UNIQUE INDEX IF NOT EXISTS issue_reports_request_unique
+        ON issue_reports (farmer_id, client_request_id)
+        WHERE client_request_id IS NOT NULL
+    """)
+
+    cursor.execute("""
+        CREATE INDEX IF NOT EXISTS issue_reports_farmer_created
+        ON issue_reports (farmer_id, created_at DESC)
+    """)
+
+    cursor.execute("""
+        CREATE INDEX IF NOT EXISTS issue_reports_status_created
+        ON issue_reports (status, created_at DESC)
+    """)
+
     conn.commit()
 
 
@@ -2252,6 +2287,240 @@ def get_all_activity_logs(limit=200):
         conn.close()
 
 
+
+
+
+# ------------------------------------------------------------- Issue reports
+
+ISSUE_REPORT_STATUSES = ("Open", "In Progress", "Resolved")
+
+_ISSUE_REPORT_COLUMNS = (
+    "id, farmer_id, title, category, location, description, "
+    "status, client_request_id, created_at, updated_at"
+)
+
+# The admin query joins `users`, so every report column needs a table alias.
+_ISSUE_REPORT_ADMIN_COLUMNS = ", ".join(
+    f"r.{column}" for column in _ISSUE_REPORT_COLUMNS.split(", ")
+)
+
+
+
+def row_to_issue_report(row) -> dict:
+
+    """Maps an `issue_reports` row to the JSON the API returns."""
+
+    return {
+
+        "id": row[0],
+
+        "farmer_id": row[1],
+
+        "title": row[2],
+
+        "category": row[3],
+
+        "location": row[4],
+
+        "description": row[5],
+
+        "status": row[6],
+
+        "client_request_id": row[7],
+
+        "created_at": row[8],
+
+        "updated_at": row[9],
+
+        "farmer_name": row[10] if len(row) > 10 else None,
+
+        "farmer_email": row[11] if len(row) > 11 else None,
+
+    }
+
+
+
+def create_issue_report(
+    farmer_id,
+    title,
+    category,
+    location,
+    description,
+    client_request_id=None,
+):
+    """Persists one Farmer report; retries with the same key reuse the row.
+
+    Returns `(report_dict, was_duplicate)` so the API can report an idempotent
+    replay without hiding the successfully saved report from the client.
+    """
+
+    conn = get_connection()
+
+    cursor = conn.cursor()
+
+    try:
+
+        if client_request_id:
+
+            cursor.execute(
+                f"SELECT {_ISSUE_REPORT_COLUMNS} FROM issue_reports "
+                "WHERE farmer_id = %s AND client_request_id = %s",
+                (farmer_id, client_request_id),
+            )
+
+            existing = cursor.fetchone()
+
+            if existing:
+                conn.commit()
+                return row_to_issue_report(existing), True
+
+        cursor.execute(
+            f"""
+            INSERT INTO issue_reports (
+                farmer_id, title, category, location, description,
+                client_request_id
+            )
+            VALUES (%s, %s, %s, %s, %s, %s)
+            ON CONFLICT (farmer_id, client_request_id)
+                WHERE client_request_id IS NOT NULL
+            DO NOTHING
+            RETURNING {_ISSUE_REPORT_COLUMNS}
+            """,
+            (
+                farmer_id,
+                title,
+                category,
+                location,
+                description,
+                client_request_id,
+            ),
+        )
+
+        row = cursor.fetchone()
+
+        if row is None:
+            # A concurrent request with the same key won the insert.
+            cursor.execute(
+                f"SELECT {_ISSUE_REPORT_COLUMNS} FROM issue_reports "
+                "WHERE farmer_id = %s AND client_request_id = %s",
+                (farmer_id, client_request_id),
+            )
+            existing = cursor.fetchone()
+            conn.commit()
+            return row_to_issue_report(existing), True
+
+        conn.commit()
+
+        return row_to_issue_report(row), False
+
+    except Exception:
+
+        conn.rollback()
+
+        raise
+
+    finally:
+
+        cursor.close()
+
+        conn.close()
+
+
+
+def list_issue_reports_for_user(user_id):
+    """Only the reports owned by [user_id]; no identifier is accepted from the client."""
+
+    conn = get_connection()
+
+    cursor = conn.cursor()
+
+    try:
+
+        cursor.execute(
+            f"SELECT {_ISSUE_REPORT_COLUMNS} FROM issue_reports "
+            "WHERE farmer_id = %s ORDER BY created_at DESC, id DESC",
+            (user_id,),
+        )
+
+        return [row_to_issue_report(row) for row in cursor.fetchall()]
+
+    finally:
+
+        cursor.close()
+
+        conn.close()
+
+
+
+def list_all_issue_reports(limit=200):
+    """Admin view: every Farmer's report with the submitting account's identity."""
+
+    conn = get_connection()
+
+    cursor = conn.cursor()
+
+    try:
+
+        cursor.execute(
+            f"""
+            SELECT {_ISSUE_REPORT_ADMIN_COLUMNS}, u.full_name, u.email
+            FROM issue_reports r
+            LEFT JOIN users u ON u.id = r.farmer_id
+            ORDER BY r.created_at DESC, r.id DESC
+            LIMIT %s
+            """,
+            (limit,),
+        )
+
+        return [row_to_issue_report(row) for row in cursor.fetchall()]
+
+    finally:
+
+        cursor.close()
+
+        conn.close()
+
+
+
+def update_issue_report_status(report_id, status):
+    """Updates one report's review state; returns None when the id is unknown."""
+
+    if status not in ISSUE_REPORT_STATUSES:
+        raise ValueError("Unsupported issue report status.")
+
+    conn = get_connection()
+
+    cursor = conn.cursor()
+
+    try:
+
+        cursor.execute(
+            f"""
+            UPDATE issue_reports
+            SET status = %s, updated_at = CURRENT_TIMESTAMP
+            WHERE id = %s
+            RETURNING {_ISSUE_REPORT_COLUMNS}
+            """,
+            (status, report_id),
+        )
+
+        row = cursor.fetchone()
+
+        conn.commit()
+
+        return row_to_issue_report(row) if row else None
+
+    except Exception:
+
+        conn.rollback()
+
+        raise
+
+    finally:
+
+        cursor.close()
+
+        conn.close()
 
 
 

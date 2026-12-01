@@ -97,6 +97,11 @@ from database import (
     save_activity_log,
 
     get_all_activity_logs,
+
+    create_issue_report,
+    list_issue_reports_for_user,
+    list_all_issue_reports,
+    update_issue_report_status,
     get_connection,
 
 )
@@ -416,6 +421,39 @@ class ResetPasswordRequest(BaseModel):
     new_password: str = Field(max_length=128)
 
     confirm_password: str = Field(max_length=128)
+
+
+
+ISSUE_REPORT_CATEGORIES = {
+
+    "Wrong Grade Result",
+    "Image Upload Problem",
+    "Batch Record Issue",
+    "Other",
+
+}
+
+ISSUE_REPORT_STATUSES = {"Open", "In Progress", "Resolved"}
+
+
+
+class IssueReportRequest(BaseModel):
+
+    title: str = Field(min_length=1, max_length=120)
+
+    category: str = Field(min_length=1, max_length=60)
+
+    location: str = Field(min_length=1, max_length=200)
+
+    description: str = Field(min_length=1, max_length=3000)
+
+    client_request_id: str | None = Field(default=None, max_length=80)
+
+
+
+class IssueReportStatusRequest(BaseModel):
+
+    status: str = Field(min_length=1, max_length=40)
 
 
 
@@ -2646,6 +2684,20 @@ def _require_admin(authorization: str) -> dict:
 
 
 
+def _require_farmer(authorization: str) -> dict:
+
+    """Only a Farmer may create or read issue reports through the Farmer API."""
+
+    user = _require_user(authorization)
+
+    if user.get("role") != "farmer":
+
+        raise HTTPException(status_code=403, detail="Farmers only.")
+
+    return user
+
+
+
 
 
  # ------------------------------------------------------- Account request review
@@ -3004,6 +3056,158 @@ def admin_list_activity_logs(
 
         "data": activities
 
+    }
+
+
+
+def _clean_issue_report_payload(payload: IssueReportRequest) -> dict:
+
+    """Second validation pass after trimming whitespace on the server."""
+
+    title = payload.title.strip()
+
+    category = payload.category.strip()
+
+    location = payload.location.strip()
+
+    description = payload.description.strip()
+
+    client_request_id = (payload.client_request_id or "").strip() or None
+
+    if len(title) < 5:
+        raise HTTPException(
+            status_code=400, detail="Report title must be at least 5 characters."
+        )
+
+    if category not in ISSUE_REPORT_CATEGORIES:
+        raise HTTPException(status_code=400, detail="Unknown report category.")
+
+    if not location:
+        raise HTTPException(
+            status_code=400, detail="Please enter the location or batch name."
+        )
+
+    if len(description) < 15:
+        raise HTTPException(
+            status_code=400, detail="Please describe the problem in at least 15 characters."
+        )
+
+    return {
+        "title": title,
+        "category": category,
+        "location": location,
+        "description": description,
+        "client_request_id": client_request_id,
+    }
+
+
+
+@app.post("/api/reports/issues")
+def submit_issue_report(
+    payload: IssueReportRequest,
+    authorization: str = Header(default=""),
+):
+    """Saves an issue report for the authenticated Farmer only."""
+
+    farmer = _require_farmer(authorization)
+
+    values = _clean_issue_report_payload(payload)
+
+    try:
+        report, duplicate = create_issue_report(
+            farmer_id=int(farmer["id"]),
+            **values,
+        )
+    except Exception:
+        logger.exception("Could not save an issue report.")
+        raise HTTPException(
+            status_code=500, detail="Could not save your report. Please try again."
+        )
+
+    return {
+        "status": "success",
+        "data": report,
+        "duplicate": duplicate,
+    }
+
+
+
+@app.get("/api/reports/issues")
+def list_my_issue_reports(authorization: str = Header(default="")):
+    """Returns only the authenticated Farmer's saved reports."""
+
+    farmer = _require_farmer(authorization)
+
+    try:
+        reports = list_issue_reports_for_user(int(farmer["id"]))
+    except Exception:
+        logger.exception("Could not list issue reports for a Farmer.")
+        raise HTTPException(
+            status_code=500, detail="Could not load your reports. Please try again."
+        )
+
+    return {
+        "status": "success",
+        "count": len(reports),
+        "data": reports,
+    }
+
+
+
+@app.get("/api/admin/reports/issues")
+def admin_list_issue_reports(
+    authorization: str = Header(default=""),
+    limit: int = Query(default=200, ge=1, le=500),
+):
+    """Admin review queue for every Farmer-submitted report."""
+
+    _require_admin(authorization)
+
+    try:
+        reports = list_all_issue_reports(limit)
+    except Exception:
+        logger.exception("Could not list issue reports for an Admin.")
+        raise HTTPException(
+            status_code=500, detail="Could not load issue reports. Please try again."
+        )
+
+    return {
+        "status": "success",
+        "count": len(reports),
+        "data": reports,
+    }
+
+
+
+@app.patch("/api/admin/reports/issues/{report_id}/status")
+def admin_update_issue_report_status(
+    report_id: int,
+    payload: IssueReportStatusRequest,
+    authorization: str = Header(default=""),
+):
+    """Moves one report through the small review workflow the UI already uses."""
+
+    _require_admin(authorization)
+
+    status = payload.status.strip()
+
+    if status not in ISSUE_REPORT_STATUSES:
+        raise HTTPException(status_code=400, detail="Unknown report status.")
+
+    try:
+        report = update_issue_report_status(report_id, status)
+    except Exception:
+        logger.exception("Could not update an issue report status.")
+        raise HTTPException(
+            status_code=500, detail="Could not update the report. Please try again."
+        )
+
+    if report is None:
+        raise HTTPException(status_code=404, detail="Issue report not found.")
+
+    return {
+        "status": "success",
+        "data": report,
     }
 
 

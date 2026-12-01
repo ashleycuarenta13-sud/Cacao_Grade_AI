@@ -66,14 +66,20 @@ final pendingUploadOwnerProvider = Provider<PendingUploadOwner>((ref) {
 
 /// Whether [item] may be retried under [owner].
 ///
+/// The stable account id wins whenever it is present: a re-login (or any server
+/// side token rotation/refresh) issues a new bearer token for the *same* user,
+/// so matching on the token fingerprint there would strand the user's own
+/// queued photo forever. The fingerprint is only a fallback for legacy entries
+/// written before `ownerId` was stored.
+///
 /// Existing queued items written before owner binding was added have neither
 /// field; those are only replayed when a session is present.
 bool pendingUploadBelongsToOwner(PendingUpload item, PendingUploadOwner owner) {
+  if (item.ownerId != null && item.ownerId!.isNotEmpty) {
+    return owner.userId != null && item.ownerId == owner.userId;
+  }
   if (item.ownerKey != null && item.ownerKey!.isNotEmpty) {
     return owner.tokenKey != null && item.ownerKey == owner.tokenKey;
-  }
-  if (item.ownerId != null) {
-    return owner.userId != null && item.ownerId == owner.userId;
   }
   return owner.userId != null;
 }
@@ -180,12 +186,19 @@ class PendingUpload {
 ///
 /// A null status code means the request never reached the server at all — a
 /// dropped connection, a laptop that slept, a backend mid-restart. 502/503/504
-/// mean the API answered but the inference hop behind it did not. Everything
-/// else — an unreadable photo, a rejected role, an expired session — would
-/// fail identically forever, so replaying it would only spin.
+/// mean the API answered but the inference hop behind it did not. A 401 means
+/// the bearer token expired or was replaced: the photo is still valid and a
+/// re-login will supply working credentials, so it must stay queued rather than
+/// being rejected permanently. Everything else — an unreadable photo (400), a
+/// role the backend refuses (403) — would fail identically forever, so
+/// replaying it would only spin.
 bool isRetryable(ApiException error) {
   final status = error.statusCode;
-  return status == null || status == 502 || status == 503 || status == 504;
+  return status == null ||
+      status == 401 ||
+      status == 502 ||
+      status == 503 ||
+      status == 504;
 }
 
 class PendingUploadsNotifier extends Notifier<List<PendingUpload>> {

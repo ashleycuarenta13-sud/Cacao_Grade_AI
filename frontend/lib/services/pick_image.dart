@@ -1,8 +1,11 @@
 import 'dart:typed_data';
 
+import 'package:flutter/widgets.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'package:cacao/constants/app_constants.dart';
+
+import 'camera_capture.dart';
 
 /// Activity 3, Part C's *Upload / Capture Bean Photo* screen.
 ///
@@ -56,12 +59,22 @@ Future<PickedImage?> pickCacaoImage(ImageSource source) async {
 
   if (file == null) return null;
 
-  final extension = imageExtensionOf(file.name);
+  return _validatedPickedImage(await file.readAsBytes(), file.name);
+}
+
+/// Opens the platform camera and validates the captured image.
+Future<PickedImage?> captureCacaoImage(BuildContext context) async {
+  final captured = await captureCameraPhoto(context);
+  if (captured == null) return null;
+
+  return _validatedPickedImage(captured.bytes, captured.fileName);
+}
+
+PickedImage _validatedPickedImage(Uint8List bytes, String fileName) {
+  final extension = imageExtensionOf(fileName);
   if (extension == null || !kAllowedImageExtensions.contains(extension)) {
     throw const ImagePickException('Only JPG and PNG images are allowed.');
   }
-
-  final Uint8List bytes = await file.readAsBytes();
 
   if (bytes.isEmpty) {
     throw const ImagePickException('The selected image is empty.');
@@ -69,12 +82,9 @@ Future<PickedImage?> pickCacaoImage(ImageSource source) async {
 
   if (bytes.length > kMaxImageBytes) {
     throw const ImagePickException(
-        'The image exceeds the 10 MB file-size limit.');
+      'The image exceeds the 10 MB file-size limit.',
+    );
   }
 
-  return PickedImage(
-    bytes: bytes,
-    fileName: file.name,
-    size: bytes.length,
-  );
+  return PickedImage(bytes: bytes, fileName: fileName, size: bytes.length);
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -6,7 +7,9 @@ import 'package:cacao/providers/pending_uploads.dart';
 import 'package:cacao/providers/state.dart';
 import 'package:cacao/screens/farmer/farmer_dashboard.dart';
 import 'package:cacao/services/api_service.dart';
+import 'package:cacao/services/camera_capture.dart';
 import 'package:cacao/services/farmer_batch_report.dart';
+import 'package:cacao/widgets/dashboard_shell.dart';
 import 'package:cacao/widgets/widgets.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/gestures.dart';
@@ -14,6 +17,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+// ignore: depend_on_referenced_packages
+import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_backend.dart';
@@ -31,6 +36,31 @@ const _otherFarmer = AppUser(
   email: 'ashley@example.com',
   role: 'Farmer',
 );
+
+const _reportRows = [
+  {
+    'id': 42,
+    'farmer_id': 1,
+    'title': 'Wrong grade for batch',
+    'category': 'Wrong Grade Result',
+    'location': 'North Plot',
+    'description': 'The saved cut test does not match the grade.',
+    'status': 'Open',
+    'created_at': '2026-12-01T08:30:00Z',
+    'updated_at': '2026-12-01T08:30:00Z',
+  },
+  {
+    'id': 43,
+    'farmer_id': 1,
+    'title': 'Image upload failed',
+    'category': 'Image Upload Problem',
+    'location': 'Mobile App',
+    'description': 'The upload stops at ninety percent.',
+    'status': 'In Progress',
+    'created_at': '2026-11-29T08:30:00Z',
+    'updated_at': '2026-11-29T08:30:00Z',
+  },
+];
 
 const _batchRows = [
   {
@@ -110,6 +140,19 @@ final _png = base64Decode(
   'DwAChwGA60e6kgAAAABJRU5ErkJggg==',
 );
 
+class _FakeImagePicker extends ImagePickerPlatform {
+  final sources = <ImageSource>[];
+
+  @override
+  Future<XFile?> getImageFromSource({
+    required ImageSource source,
+    ImagePickerOptions options = const ImagePickerOptions(),
+  }) async {
+    sources.add(source);
+    return XFile.fromData(_png, path: 'cut-test.png', mimeType: 'image/png');
+  }
+}
+
 Dio _fakeApi({
   List<int>? classifyCalls,
   bool emptyBatches = false,
@@ -120,6 +163,10 @@ Dio _fakeApi({
   Map<int, Map<String, dynamic>>? detailById,
   Set<int> forbiddenDetailIds = const {},
   List<int>? detailCalls,
+  List<Map<String, dynamic>>? reportRows,
+  int reportsStatus = 200,
+  bool reportsFailure = false,
+  Future<http.Response> Function()? reportsGate,
 }) {
   const headers = {'content-type': 'application/json'};
 
@@ -170,6 +217,24 @@ Dio _fakeApi({
         );
       }
       return http.Response(jsonEncode(_trends), 200, headers: headers);
+    }
+
+    if (request.method == 'GET' && path == '/api/reports/issues') {
+      if (reportsGate != null) return reportsGate();
+      if (reportsFailure) throw StateError('simulated offline backend');
+      if (reportsStatus != 200) {
+        return http.Response(
+          jsonEncode({'detail': 'Reports could not be loaded.'}),
+          reportsStatus,
+          headers: headers,
+        );
+      }
+      final rows = reportRows ?? const <Map<String, dynamic>>[];
+      return http.Response(
+        jsonEncode({'status': 'success', 'count': rows.length, 'data': rows}),
+        200,
+        headers: headers,
+      );
     }
 
     final detailMatch = RegExp(r'^/api/batches/(\d+)$').firstMatch(path);
@@ -238,6 +303,7 @@ Future<void> _pumpFarmer(
   WidgetTester tester, {
   required SharedPreferences prefs,
   required double width,
+  Duration? Function(int retryCount, Object error)? retry,
 }) async {
   tester.view.physicalSize = Size(width, 900);
   tester.view.devicePixelRatio = 1.0;
@@ -246,6 +312,10 @@ Future<void> _pumpFarmer(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [prefsProvider.overrideWithValue(prefs)],
+      // Riverpod 3 retries failed providers with backoff by default. Tests
+      // that assert a terminal error state invalidate that so pumpAndSettle
+      // reaches the error branch instead of waiting out ten retries.
+      retry: retry,
       child: MaterialApp(home: FarmerDashboard(user: _farmer)),
     ),
   );
@@ -268,6 +338,27 @@ Finder _historyToolbarControl(String label) => find
 
 Future<void> _goToHistory(WidgetTester tester) async {
   await tester.tap(find.text('Batch History').first);
+  await tester.pumpAndSettle();
+}
+
+/// The phone navigation bar only labels the selected destination, so the
+/// responsive tests switch sections by icon at narrow widths.
+Future<void> _tapFarmerNav(
+  WidgetTester tester, {
+  required String label,
+  required IconData icon,
+  required double width,
+}) async {
+  if (width >= 960) {
+    await tester.tap(find.text(label).first);
+  } else {
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.byIcon(icon),
+      ),
+    );
+  }
   await tester.pumpAndSettle();
 }
 
@@ -510,8 +601,12 @@ void main() {
       expect(find.text('Well-Fermented'), findsWidgets);
       expect(find.text('North Plot Batch'), findsOneWidget);
 
-      await tester.tap(find.text('Classify Beans').first);
-      await tester.pumpAndSettle();
+      await _tapFarmerNav(
+        tester,
+        label: 'Classify Beans',
+        icon: Icons.photo_camera_outlined,
+        width: width,
+      );
       expect(find.text('Classify Beans'), findsWidgets);
       expect(find.text('Submit Cut-Test Image'), findsOneWidget);
       expect(find.text('Classification Summary'), findsOneWidget);
@@ -519,7 +614,7 @@ void main() {
         expect(find.text('Need assistance?'), findsNothing);
         expect(find.text('Back to Home'), findsNothing);
         expect(find.text('Log out'), findsOneWidget);
-        expect(find.text('My Profile'), findsOneWidget);
+        expect(find.text('Account Settings'), findsOneWidget);
       }
       expect(
         find.widgetWithText(SectionHeading, 'Classify Beans'),
@@ -527,6 +622,8 @@ void main() {
       );
       expect(find.text('Batch Name *'), findsOneWidget);
       expect(find.text('Upload Cut-Test Photo'), findsOneWidget);
+      expect(find.text('Capture Photo'), findsOneWidget);
+      expect(find.text('Choose Image'), findsOneWidget);
       expect(find.text('Batch Notes'), findsNothing);
       expect(find.text('Quality Notes'), findsNothing);
       expect(
@@ -548,12 +645,17 @@ void main() {
           'AI quality notes and recommendations are generated from the '
           'classification result.',
         ),
-        findsOneWidget,
+        findsNothing,
       );
+      expect(find.text('Capture Photo'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
-      await tester.tap(find.text('Batch History').first);
-      await tester.pumpAndSettle();
+      await _tapFarmerNav(
+        tester,
+        label: 'Batch History',
+        icon: Icons.inventory_2_outlined,
+        width: width,
+      );
       expect(find.text('Only the batches you submitted.'), findsOneWidget);
       expect(
         find.widgetWithText(SectionHeading, 'Batch History'),
@@ -578,6 +680,210 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('dashboard shows a compact own-reports summary', (tester) async {
+    CacaoApi.client = _fakeApi(reportRows: _reportRows);
+    final prefs = await _seedPrefs();
+    await _pumpFarmer(tester, prefs: prefs, width: 1280);
+
+    expect(find.text('Issue Reports'), findsWidgets);
+    expect(find.text('Your recently submitted reports.'), findsOneWidget);
+    expect(find.text('Wrong grade for batch'), findsOneWidget);
+    expect(find.text('Image upload failed'), findsOneWidget);
+    expect(find.text('Open'), findsOneWidget);
+    expect(find.text('In Progress'), findsOneWidget);
+    expect(find.text('View All'), findsWidgets);
+    expect(find.text('Report an Issue'), findsWidgets);
+
+    final summaryCard = find
+        .ancestor(
+          of: find.text('Your recently submitted reports.'),
+          matching: find.byType(SurfaceCard),
+        )
+        .first;
+    final viewAll = find.descendant(
+      of: summaryCard,
+      matching: find.text('View All'),
+    );
+    await tester.ensureVisible(viewAll);
+    await tester.pumpAndSettle();
+    await tester.tap(viewAll);
+    await tester.pumpAndSettle();
+    expect(find.text('Workspace / Farmer Portal'), findsOneWidget);
+    expect(find.text('Home / Report an Issue'), findsNothing);
+    expect(
+      tester.widget<DashboardShell>(find.byType(DashboardShell)).titles[3],
+      'Report an Issue',
+    );
+    expect(find.text('Submit a Report'), findsOneWidget);
+  });
+
+  testWidgets('dashboard reports summary has an empty state', (tester) async {
+    CacaoApi.client = _fakeApi();
+    final prefs = await _seedPrefs();
+    await _pumpFarmer(tester, prefs: prefs, width: 1280);
+    expect(find.text('No reports submitted yet.'), findsOneWidget);
+  });
+
+  testWidgets('dashboard reports summary has an error state', (tester) async {
+    CacaoApi.client = _fakeApi(reportsFailure: true);
+    final prefs = await _seedPrefs();
+    await _pumpFarmer(
+      tester,
+      prefs: prefs,
+      width: 1280,
+      // Surface the provider error immediately instead of retrying it.
+      retry: (_, _) => null,
+    );
+    expect(find.text('Your reports could not be loaded.'), findsOneWidget);
+    expect(find.text('Try Again'), findsOneWidget);
+  });
+
+  testWidgets(
+    'dashboard reports summary shows a loading state while the provider waits',
+    (tester) async {
+      final pending = Completer<http.Response>();
+      CacaoApi.client = _fakeApi(reportsGate: () => pending.future);
+      final prefs = await _seedPrefs();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [prefsProvider.overrideWithValue(prefs)],
+          child: MaterialApp(home: FarmerDashboard(user: _farmer)),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1));
+
+      expect(find.text('Loading your reports…'), findsOneWidget);
+
+      pending.complete(
+        http.Response(
+          jsonEncode({'status': 'success', 'count': 0, 'data': []}),
+          200,
+          headers: {'content-type': 'application/json'},
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('No reports submitted yet.'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'classify upload keeps empty capture and uses file picker for selected '
+    'actions',
+    (tester) async {
+      CacaoApi.client = _fakeApi();
+      final prefs = await _seedPrefs();
+
+      final picker = _FakeImagePicker();
+      final originalPicker = ImagePickerPlatform.instance;
+      addTearDown(() => ImagePickerPlatform.instance = originalPicker);
+      addTearDown(resetCameraCapture);
+      final cameraCalls = <int>[];
+
+      Future<void> tapAndSettle(Finder finder) async {
+        await tester.runAsync(() async {
+          await tester.tap(finder);
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        });
+        await tester.pumpAndSettle();
+      }
+
+      await _pumpFarmer(tester, prefs: prefs, width: 1280);
+      await tester.tap(find.text('Classify Beans').first);
+      await tester.pumpAndSettle();
+
+      ImagePickerPlatform.instance = picker;
+      cameraCapture = (context) async {
+        cameraCalls.add(1);
+        return CapturedPhoto(bytes: _png, fileName: 'camera-photo.png');
+      };
+
+      const removedCopy =
+          'AI quality notes and recommendations are generated from the '
+          'classification result.';
+      expect(find.text('Upload Cut-Test Photo'), findsOneWidget);
+      expect(find.text('Capture Photo'), findsOneWidget);
+      expect(find.text('Choose Image'), findsOneWidget);
+      expect(find.text('Replace Image'), findsNothing);
+      expect(find.text('Upload Another'), findsNothing);
+      expect(find.widgetWithText(TextButton, 'Remove'), findsNothing);
+      expect(find.text(removedCopy), findsNothing);
+      expect(picker.sources, isEmpty);
+
+      await tapAndSettle(find.text('Capture Photo'));
+      expect(cameraCalls, hasLength(1));
+      expect(picker.sources, isEmpty);
+      expect(find.text('Replace Image'), findsNothing);
+      expect(find.text('Upload Another'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'Remove'), findsOneWidget);
+      expect(find.text('Capture Photo'), findsNothing);
+      expect(find.text('Capture New'), findsNothing);
+      expect(find.text(removedCopy), findsNothing);
+
+      await tapAndSettle(find.widgetWithText(TextButton, 'Remove'));
+      expect(find.text('Capture Photo'), findsOneWidget);
+      expect(find.text('Choose Image'), findsOneWidget);
+      expect(find.text('Upload Another'), findsNothing);
+
+      await tapAndSettle(find.text('Choose Image'));
+      expect(picker.sources.last, ImageSource.gallery);
+      expect(find.text('Replace Image'), findsNothing);
+      expect(find.text('Upload Another'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'Remove'), findsOneWidget);
+
+      await tapAndSettle(find.text('Upload Another'));
+      expect(picker.sources.last, ImageSource.gallery);
+      expect(picker.sources, hasLength(2));
+
+      await tapAndSettle(find.widgetWithText(TextButton, 'Remove'));
+      expect(find.text('Capture Photo'), findsOneWidget);
+      expect(find.text('Choose Image'), findsOneWidget);
+      expect(find.text('Replace Image'), findsNothing);
+      expect(find.text('Upload Another'), findsNothing);
+      expect(find.widgetWithText(TextButton, 'Remove'), findsNothing);
+      expect(find.text(removedCopy), findsNothing);
+    },
+  );
+
+  testWidgets('camera failures keep the farmer in the upload UI', (
+    tester,
+  ) async {
+    CacaoApi.client = _fakeApi();
+    final prefs = await _seedPrefs();
+
+    addTearDown(resetCameraCapture);
+
+    await _pumpFarmer(tester, prefs: prefs, width: 1280);
+    await tester.tap(find.text('Classify Beans').first);
+    await tester.pumpAndSettle();
+
+    cameraCapture = (context) async => throw const CameraUnavailableException(
+      'Camera is unavailable or access was denied. Try Choose Image '
+      'instead.',
+    );
+
+    expect(find.text('Capture Photo'), findsOneWidget);
+    expect(find.text('Choose Image'), findsOneWidget);
+
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Capture Photo'));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+        'Camera is unavailable or access was denied. Try Choose Image '
+        'instead.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Capture Photo'), findsOneWidget);
+    expect(find.text('Choose Image'), findsOneWidget);
+    expect(find.text('Upload Another'), findsNothing);
+    expect(find.widgetWithText(TextButton, 'Remove'), findsNothing);
+  });
 
   testWidgets('batch history removes repeated cards and keeps page order', (
     tester,
@@ -855,9 +1161,19 @@ void main() {
     expect(find.text('Pagination Batch 4'), findsNothing);
     expect(find.text('Quick Actions'), findsNothing);
 
-    await tester.ensureVisible(find.text('View All'));
+    final recentBatchesCard = find
+        .ancestor(
+          of: find.text('Recent Classifications'),
+          matching: find.byType(SurfaceCard),
+        )
+        .first;
+    final viewAll = find.descendant(
+      of: recentBatchesCard,
+      matching: find.text('View All'),
+    );
+    await tester.ensureVisible(viewAll);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('View All'));
+    await tester.tap(viewAll);
     await tester.pumpAndSettle();
     expect(find.text('Only the batches you submitted.'), findsOneWidget);
     expect(find.text('BATCH NAME'), findsOneWidget);
