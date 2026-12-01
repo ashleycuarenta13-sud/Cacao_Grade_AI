@@ -6,6 +6,13 @@ The API as Activity 3, Part D specifies it, and as it is actually implemented.
 Base URL: `http://127.0.0.1:8000` locally, `https://<service>` on Cloud Run.
 Every authenticated route takes `Authorization: Bearer <JWT>`.
 
+Only `farmer` and `admin` are supported. The retired `staff`, `buyer`, and
+`extension_worker` roles are rejected at login and on assignment, are not
+returned by `/api/roles`, and cannot authorize any endpoint. Older role rows are
+removed by `database/migrations/0005_remove_retired_roles.sql` when no account
+references them; a referenced row is retained for manual handling but remains
+unusable. Historical `user_role` values in activity logs are display-only.
+
 ## Contract worksheet
 
 | # | Use case | Method | Endpoint | Auth / role | Request | Response / status | Check |
@@ -13,9 +20,9 @@ Every authenticated route takes `Authorization: Bearer <JWT>`.
 | 1 | Log in | POST | `/api/auth/login` | Public | `{email, password}` | `200 {token, user}` / `401` | [4] |
 | 2 | Get current profile | GET | `/api/auth/profile` | Any authenticated role | JWT header | `200 {user}` / `401` | [14] |
 | 3 | Update profile | PUT | `/api/auth/profile` | Any authenticated role | `{full_name, contact, email}` | `200 {user}` / `400` | [14] |
-| 4 | Submit classification | POST | `/api/classify` | `farmer`, `staff`, `admin` | multipart `file` + `batch_name` + `notes` | `200 {class, confidence, quality_notes, recommendation, ai_engine}` / `422` | [5][10] |
+| 4 | Submit classification | POST | `/api/classify` | `farmer`, `admin` | multipart `file` + `batch_name` + `notes` | `200 {class, confidence, quality_notes, recommendation, ai_engine}` / `422` | [5][10] |
 | 5 | List batch history | GET | `/api/batches` | Any authenticated role, filtered by role | `?farmer_id=&start_date=&end_date=` | `200 [batch]` / `401` | [7][15] |
-| 6 | Get batch detail | GET | `/api/batches/{id}` | Owner, `staff`, `admin` | path `id` | `200 {batch, records}` / `404` | [15] |
+| 6 | Get batch detail | GET | `/api/batches/{id}` | Owner, `admin` | path `id` | `200 {batch, records}` / `404` | [15] |
 
 ### 1. `POST /api/auth/login`
 
@@ -75,7 +82,7 @@ notes       - optional, <= 500 chars
 | **`503`** | CNN service unreachable | **Queued** - transient |
 
 The 422/502/503 split is the contract the client's retry policy keys off
-(`lib/core/pending_uploads.dart`). Part D states 422 as this endpoint's single
+(`lib/providers/pending_uploads.dart`). Part D states 422 as this endpoint's single
 failure code; the 5xx codes are the document's "network downtime during upload"
 case from Part I.
 
@@ -102,7 +109,7 @@ Query parameters, as the worksheet names them:
 
 | Parameter | Effect |
 |---|---|
-| `farmer_id` | Only that farmer's batches. Shared-history roles (`staff`, `admin`, `buyer`, `extension_worker`) may use it; a farmer may only pass its own id, otherwise `403`. |
+| `farmer_id` | Only that farmer's batches. The shared-history `admin` role may use it; a farmer may only pass its own id, otherwise `403`. |
 | `start_date` | Inclusive lower bound, `YYYY-MM-DD`. |
 | `end_date` | Inclusive upper bound, `YYYY-MM-DD`. |
 

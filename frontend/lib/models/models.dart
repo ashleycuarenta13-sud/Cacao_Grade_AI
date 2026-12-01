@@ -20,8 +20,8 @@ class Batch {
   final DateTime? classifiedAt;
 
   /// The farmer who submitted the batch, and how many classification records
-  /// it holds. Both come from `GET /api/batches`; they let the buyer and
-  /// extension-worker portals group batches without a second round-trip.
+  /// it holds. Both come from `GET /api/batches`; they let the Farmer and
+  /// Admin views group batches without a second round-trip.
   final String farmer;
   final int recordCount;
 
@@ -161,8 +161,11 @@ String classificationResultLabel(String raw) {
 /// Roles currently supported by the application.
 const List<String> kRoleLabels = ['Farmer', 'Admin'];
 
-/// Maps a backend role slug - or the document's actor name - onto the label
-/// the UI shows. `'extension_worker'` -> `'Extension Worker'`.
+/// Maps a backend role slug - or a historical activity-log actor name - onto
+/// the label the UI shows. `'extension_worker'` -> `'Extension Worker'`.
+///
+/// The retired actor labels below are display-only: they keep old audit rows
+/// readable, but those roles are not assignable and the API rejects them.
 String roleLabel(String raw) {
   final key = raw.trim().toLowerCase().replaceAll(RegExp('[^a-z0-9]+'), '_');
   switch (key) {
@@ -186,8 +189,10 @@ String roleLabel(String raw) {
   }
 }
 
-/// The reverse of [roleLabel]: `'Extension Worker'` -> `'extension_worker'`,
-/// which is the slug `users.role` stores.
+/// The reverse of [roleLabel]: `'Extension Worker'` -> `'extension_worker'`.
+///
+/// Only `Farmer` and `Admin` map onto slugs the backend accepts; the other
+/// labels identify legacy audit rows and are rejected on assignment.
 String roleSlug(String label) =>
     roleLabel(label).toLowerCase().replaceAll(RegExp('[^a-z0-9]+'), '_');
 

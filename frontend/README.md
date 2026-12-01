@@ -18,22 +18,18 @@ lib/
 │   ├── widgets.dart         # shared UI pieces
 │   └── models.dart          # Batch, AppUser, roleLabel/roleSlug/stageName
 └── screens/
-    ├── landing_page.dart    # landing + login/register dialog + role-based routing
+    ├── landing_page.dart    # landing + login/register dialog
     ├── farmer_dashboard.dart              # upload / classify, history, profile
-    ├── staff_dashboard.dart               # batch management + classification review
-    ├── buyer_dashboard.dart               # read-only quality history
-    ├── extension_worker_dashboard.dart    # read-only, per-farmer monitoring
     └── admin_dashboard.dart               # user management + system monitoring
 
 assets/images/               # bundled images (logo, hero, bean stages)
-test/                        # widget, auth-flow, and classify API tests (27)
+test/                        # widget, auth-flow, classify, and role-boundary tests
 ```
 
-Each portal is picked by `buildPortal()` in `landing_page.dart` from the role the
-backend returns, and the backend enforces the same split: a `buyer` or
-`extension_worker` session gets 403 on `POST /api/classify` and on deleting a batch it
-does not own, while `GET /api/batches`, `GET /api/history` and `GET /api/trends` return
-every account rather than only the caller's.
+Each portal is picked by `buildPortal()` in `routes/portal.dart` from the role the
+backend returns. Only `farmer` and `admin` are supported: the backend rejects any
+other role at login, and `buildPortal()` refuses to open a portal for it. Admins
+see every batch; farmers are scoped to their own.
 
 `DashboardShell` shows a sidebar at 960px and above, and a Material `NavigationBar`
 below it, so the app keeps the *"bottom navigation and role-based routing"* the
@@ -41,7 +37,7 @@ document asks for on a phone.
 
 ### When the backend is unreachable
 
-`core/pending_uploads.dart` keeps a cut-test photo the classifier could not take,
+`providers/pending_uploads.dart` keeps a cut-test photo the classifier could not take,
 writes it to `SharedPreferences`, shows it in the **Pending Uploads** panel on the
 farmer's Classify screen, and replays it every 20 seconds. Discarding is always the
 farmer's decision — Activity 2, Part E rules out silently losing the photo.
@@ -53,7 +49,7 @@ flutter pub get
 flutter run -d chrome
 ```
 
-`flutter analyze` and `flutter test` are the quality gates (0 errors / 0 warnings; 27 tests).
+`flutter analyze` and `flutter test` are the quality gates (0 errors / 0 warnings; the full suite passes).
 
 ## Backend URL
 

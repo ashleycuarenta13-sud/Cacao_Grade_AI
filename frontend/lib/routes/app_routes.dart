@@ -18,8 +18,8 @@ class AppRoutes {
   /// The landing page, and therefore the route the app opens on.
   static const String landing = '/';
 
-  /// The signed-in area behind a session: farmer, staff, admin, buyer or
-  /// extension worker, chosen by the account's role.
+  /// The signed-in area behind a session: the Farmer or Admin portal chosen
+  /// by the account's supported role.
   static const String portal = '/portal';
 
   /// Builds the route used to move from the landing page to a portal.

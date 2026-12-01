@@ -330,7 +330,7 @@ def _cnn_verify():
 
  # The roles currently supported by this application. They are rows in the `roles`*
 
- # table (seeded by database.seed_roles); this set is only the guard used at*
+ # table (seeded by database.init_roles()); this set is only the guard used at*
 
  # the API boundary.*
 
@@ -1470,7 +1470,7 @@ def stored_profile_picture(name: str):
 
 def classification_history(authorization: str = Depends(get_auth_header)):
 
-    """Farmers read their own batch history; staff and admins read every record."""
+    """Farmers read their own batch history; admins read every record."""
 
     user = _require_user(authorization)
 
@@ -1556,9 +1556,8 @@ def batches(
 
       * farmers may only ever see their own rows, whatever they ask for
 
-      * staff/admin/buyer/extension_worker share the history and may narrow it
-
-        to a farmer or to a date window
+      * admins share the history and may narrow it to a farmer or to a date
+        window
 
     """
 
@@ -2730,7 +2729,11 @@ def list_roles(authorization: str = Header(default="")):
 
     Authenticated only so the admin console can build its role dropdown from
 
-    the same rows that guard the API, instead of a hard-coded copy.
+    the same rows that guard the API, instead of a hard-coded copy. Migration
+
+    0005 removes retired rows when no account uses them; any row deliberately
+
+    retained for a legacy account is filtered out so it cannot be reassigned.
 
     """
 
@@ -2738,7 +2741,7 @@ def list_roles(authorization: str = Header(default="")):
 
 
 
-    rows = get_roles()
+    rows = [row for row in get_roles() if row["name"] in KNOWN_ROLES]
 
 
 

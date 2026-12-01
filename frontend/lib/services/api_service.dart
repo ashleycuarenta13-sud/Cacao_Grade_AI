@@ -708,7 +708,7 @@ class CacaoApi {
 
   /// Removes a batch (`DELETE /api/batches/{id}`). Farmers may only delete
 
-  /// their own; staff and admins may delete any.
+  /// their own; admins may delete any.
 
   static Future<void> deleteBatch(int id) async {
     try {
@@ -885,9 +885,11 @@ class CacaoApi {
 
   ///
 
-  /// [role] may be either the label (`'Extension Worker'`) or the backend
+  /// [role] may be either the label (`'Farmer'`) or the backend slug
 
-  /// slug (`'extension_worker'`); the server normalises both.
+  /// (`'farmer'`); the server normalises those two and rejects every other
+
+  /// role.
 
   static Future<Map<String, dynamic>> updateUserRole(
     int userId,

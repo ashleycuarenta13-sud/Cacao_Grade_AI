@@ -925,7 +925,7 @@ List<DetailRow> batchDetailRows(Batch b, {bool includeAiNotes = false}) {
 }
 
 // Search + status filter + table.
-// Used by the staff and admin batch pages.
+// Used by the farmer and admin batch pages.
 class BatchBrowser extends StatefulWidget {
   final List<Batch> batches;
   final void Function(Batch) onView;

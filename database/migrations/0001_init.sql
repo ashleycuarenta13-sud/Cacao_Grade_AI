@@ -43,12 +43,14 @@ CREATE TABLE IF NOT EXISTS roles (
 
 INSERT INTO roles (name, description, can_submit_photos, can_review_batches)
 VALUES
-    ('farmer',           'Uploads cut-test photos for grading.',                          TRUE,  FALSE),
-    ('staff',            'Cooperative staff who reviews and standardises batches.',       TRUE,  TRUE),
-    ('buyer',            'Checks quality history before purchasing.',                     FALSE, FALSE),
-    ('extension_worker', 'Agricultural extension worker monitoring multiple farmer accounts.', FALSE, TRUE),
-    ('admin',            'Administrator who manages users and settings.',                 TRUE,  TRUE)
+    ('farmer', 'Uploads cut-test photos for grading.',          TRUE,  FALSE),
+    ('admin',  'Administrator who manages users and settings.', TRUE,  TRUE)
 ON CONFLICT (name) DO NOTHING;
+
+-- Fresh databases therefore start with only the supported roles. Older
+-- databases that already seeded retired actors are cleaned by
+-- migrations/0005_remove_retired_roles.sql, which never removes a role still
+-- referenced by a user account.
 
 -- ---------------------------------------------------------------- users
 -- `role` stays alongside `role_id`: the role *name* is what the JWT, the

@@ -142,23 +142,23 @@ DB_CONFIG = _database_config()
 
 
 
-# Part A - "Actors / user roles". The registry keeps the five documented
+# The roles the application actually supports. Older databases may still hold
 
-# actors in one place and records what each of them is allowed to do.
+# rows for retired actors: migration 0005 removes the unreferenced ones and
+
+# retains a row only when a user account still points at it. The API never
+
+# exposes or accepts retired roles.
 
 ROLES = [
 
     ("farmer", "Uploads cut-test photos for grading.", True, False),
 
-    ("staff", "Cooperative staff who reviews and standardises batches.", True, True),
-
-    ("buyer", "Checks quality history before purchasing.", False, False),
-
-    ("extension_worker", "Agricultural extension worker monitoring multiple farmer accounts.", False, True),
-
     ("admin", "Administrator who manages users and settings.", True, True),
 
 ]
+
+SUPPORTED_ROLE_NAMES = tuple(row[0] for row in ROLES)
 
 
 
@@ -2090,7 +2090,12 @@ def fermentation_trends(user_id=None) -> dict:
 
 def get_roles() -> list[dict]:
 
-    """The five actors seeded by [init_db] (Activity 2, Part A)."""
+    """The supported roles seeded by [init_roles].
+
+    The WHERE clause keeps a retired row from an older database out of every
+    response even if migration 0005 retained it because a user still points at
+    it.
+    """
 
     conn = get_connection()
 
@@ -2104,9 +2109,11 @@ def get_roles() -> list[dict]:
 
         FROM roles
 
+        WHERE name = ANY(%s)
+
         ORDER BY id
 
-    """)
+    """, (list(SUPPORTED_ROLE_NAMES),))
 
 
 

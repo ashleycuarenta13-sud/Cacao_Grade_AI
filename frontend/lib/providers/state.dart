@@ -99,8 +99,8 @@ final batchesProvider = NotifierProvider<BatchesNotifier, List<Batch>>(
 /// Batch records as stored on the server (`GET /api/batches`).
 ///
 /// Replaces the device-local [batchesProvider] for anything the user reads
-/// back: the backend scopes farmers to their own batches and lets staff and
-/// admins see every one.
+/// back: the backend scopes farmers to their own batches and lets admins see
+/// every one.
 final serverBatchesProvider = FutureProvider<List<Batch>>((ref) async {
   final rows = await CacaoApi.fetchBatches();
   return rows.map(Batch.fromApi).toList();

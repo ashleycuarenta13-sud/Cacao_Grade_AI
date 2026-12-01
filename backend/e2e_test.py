@@ -117,9 +117,18 @@ def main() -> None:
         "SELECT name FROM roles ORDER BY name"
     )
     role_names = {row[0] for row in cur.fetchall()}
-    for role in ("farmer", "staff", "buyer", "extension_worker", "admin"):
-        check(f"roles.{role}", role in role_names)
-    check("roles has 5 documented actors", len(role_names) == 5, str(sorted(role_names)))
+    check("only the two supported actors are registered",
+          role_names == {"farmer", "admin"}, str(sorted(role_names)))
+
+    cur.execute(
+        "SELECT COUNT(*) FROM users "
+        "WHERE role IN ('staff', 'buyer', 'extension_worker') "
+        "OR role_id IN (SELECT id FROM roles "
+        "WHERE name IN ('staff', 'buyer', 'extension_worker'))"
+    )
+    retired_accounts = cur.fetchone()[0]
+    check("no account references a retired role",
+          retired_accounts == 0, str(retired_accounts))
 
     cur.execute(
         "SELECT column_name FROM information_schema.columns "
@@ -226,7 +235,7 @@ def main() -> None:
     gone = CLIENT.get(f"{API}/api/batches", headers=auth(farmer_token), timeout=20).json()
     check("deleted batch is gone", all(b.get("id") != created_id for b in gone.get("data", [])))
 
-    print("\n8. Batch history scope (farmer = own, staff/admin = all)")
+    print("\n8. Batch history scope (farmer = own, admin = all)")
     own = CLIENT.get(f"{API}/api/history", headers=auth(farmer_token), timeout=20).json()
     check("farmer history scoped to own records", own.get("scope") == "own")
     check("farmer record saved", own.get("count", 0) >= 1, f"count={own.get('count')}")
@@ -286,7 +295,7 @@ def main() -> None:
           "could not read" in unreadable.text.lower(),
           unreadable.text[:90])
 
-    print("\n11. Roles - the five actors Part A lists")
+    print("\n11. Roles - the supported Farmer and Admin actors")
     roles_resp = CLIENT.get(f"{API}/api/roles", headers=auth(admin_token), timeout=20)
     roles = roles_resp.json()
     check("GET /api/roles -> 200", roles_resp.status_code == 200, str(roles_resp.status_code))
@@ -294,9 +303,8 @@ def main() -> None:
           CLIENT.get(f"{API}/api/roles", timeout=20).status_code == 401)
 
     role_names = {r["name"] for r in roles.get("data", [])}
-    check("all five documented actors present", role_names == {
-        "farmer", "staff", "buyer", "extension_worker", "admin"},
-        str(sorted(role_names)))
+    check("only Farmer and Admin are exposed", role_names == {
+        "farmer", "admin"}, str(sorted(role_names)))
     check("each role describes itself",
           all(r.get("description") for r in roles.get("data", [])))
 
@@ -307,54 +315,26 @@ def main() -> None:
 
     promoted = CLIENT.patch(
         f"{API}/api/admin/users/{target_id}",
-        json={"role": "buyer"},
+        json={"role": "admin"},
         headers=auth(admin_token),
         timeout=20,
     )
-    check("admin assigns 'buyer' -> 200", promoted.status_code == 200,
+    check("admin assigns 'admin' -> 200", promoted.status_code == 200,
           str(promoted.status_code))
-    check("buyer role stored", promoted.json().get("user", {}).get("role") == "buyer")
+    check("admin role stored", promoted.json().get("user", {}).get("role") == "admin")
 
-    human = CLIENT.patch(
-        f"{API}/api/admin/users/{target_id}",
-        json={"role": "Agricultural Extension Worker"},
-        headers=auth(admin_token),
-        timeout=20,
-    )
-    check("document's actor name is accepted",
-          human.json().get("user", {}).get("role") == "extension_worker",
-          str(human.json().get("user", {}).get("role")))
-
-    # An extension worker watches every farmer, so it must not be scoped down.
-    worker_token = login("ashley@example.com")["token"]
-    worker_batches = CLIENT.get(f"{API}/api/batches", headers=auth(worker_token),
-                               timeout=20).json()
-    check("extension worker sees every batch", worker_batches.get("scope") == "all",
-          str(worker_batches.get("scope")))
-
-    worker_delete = CLIENT.delete(f"{API}/api/batches/999999",
-                                 headers=auth(worker_token), timeout=20)
-    check("extension worker cannot delete a batch -> 403",
-          worker_delete.status_code == 403, str(worker_delete.status_code))
-
-    worker_create = CLIENT.post(
-        f"{API}/api/batches",
-        json={"name": "Worker-owned batch"},
-        headers=auth(worker_token),
-        timeout=20,
-    )
-    check("extension worker cannot create a batch -> 403",
-          worker_create.status_code == 403, str(worker_create.status_code))
-
-    worker_classify = CLIENT.post(
-        f"{API}/api/classify",
-        files={"file": ("x.jpg", image, "image/jpeg")},
-        data={"batch_name": "Worker batch"},
-        headers=auth(worker_token),
-        timeout=40,
-    )
-    check("extension worker cannot classify -> 403",
-          worker_classify.status_code == 403, str(worker_classify.status_code))
+    # Retired actors must not be assignable, even if an older database still
+    # contains their rows in the roles table.
+    for retired in ("staff", "buyer", "extension_worker",
+                    "Agricultural Extension Worker"):
+        rejected = CLIENT.patch(
+            f"{API}/api/admin/users/{target_id}",
+            json={"role": retired},
+            headers=auth(admin_token),
+            timeout=20,
+        )
+        check(f"retired role {retired!r} rejected -> 400",
+              rejected.status_code == 400, str(rejected.status_code))
 
     bad_role = CLIENT.patch(
         f"{API}/api/admin/users/{target_id}",
@@ -565,7 +545,6 @@ def main() -> None:
 
     # ---- query parameters the worksheet names ---------------------------
     own_id = farmer["user"]["id"]
-    staff_token = login("staff@example.com")["token"]
 
     as_owner = CLIENT.get(f"{API}/api/batches?farmer_id={own_id}",
                           headers=auth(farmer_token), timeout=20)
@@ -577,35 +556,35 @@ def main() -> None:
     check("a farmer may not filter by someone else -> 403",
           as_stranger.status_code == 403, str(as_stranger.status_code))
 
-    as_staff = CLIENT.get(f"{API}/api/batches?farmer_id={own_id}",
-                          headers=auth(staff_token), timeout=20)
-    check("staff may filter by farmer_id -> 200",
-          as_staff.status_code == 200, str(as_staff.status_code))
-    check("the staff filter is honoured",
-          as_staff.status_code == 200 and all(
-              b.get("farmer_id") == own_id for b in as_staff.json().get("data", [])),
-          str(as_staff.json().get("count")))
+    as_admin = CLIENT.get(f"{API}/api/batches?farmer_id={own_id}",
+                          headers=auth(admin_token), timeout=20)
+    check("admin may filter by farmer_id -> 200",
+          as_admin.status_code == 200, str(as_admin.status_code))
+    check("the admin filter is honoured",
+          as_admin.status_code == 200 and all(
+              b.get("farmer_id") == own_id for b in as_admin.json().get("data", [])),
+          str(as_admin.json().get("count")))
 
     today = _date.now().strftime("%Y-%m-%d")
     ranged = CLIENT.get(f"{API}/api/batches?start_date=2020-01-01&end_date={today}",
-                        headers=auth(staff_token), timeout=20)
+                        headers=auth(admin_token), timeout=20)
     check("date range accepted -> 200", ranged.status_code == 200, str(ranged.status_code))
     check("today's batch falls inside the window",
           ranged.status_code == 200 and ranged.json().get("count", 0) >= 1,
           str(ranged.json().get("count")))
 
     outside = CLIENT.get(f"{API}/api/batches?start_date=2099-01-01",
-                         headers=auth(staff_token), timeout=20)
+                         headers=auth(admin_token), timeout=20)
     check("an empty window is an empty list, not an error",
           outside.status_code == 200 and outside.json().get("count") == 0,
           str(outside.json().get("count")))
 
     bad_date = CLIENT.get(f"{API}/api/batches?start_date=01-01-2020",
-                          headers=auth(staff_token), timeout=20)
+                          headers=auth(admin_token), timeout=20)
     check("malformed date -> 400", bad_date.status_code == 400, str(bad_date.status_code))
 
     backwards = CLIENT.get(f"{API}/api/batches?start_date=2030-01-01&end_date=2020-01-01",
-                           headers=auth(staff_token), timeout=20)
+                           headers=auth(admin_token), timeout=20)
     check("start_date after end_date -> 400",
           backwards.status_code == 400, str(backwards.status_code))
 

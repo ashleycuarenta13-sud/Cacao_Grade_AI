@@ -3536,6 +3536,8 @@ class _CentralActivityList extends StatelessWidget {
 
 String _activityDate(dynamic value) => fmtDateTime(value);
 
+/// Historical activity rows may carry retired actor labels. Keep them readable
+/// without treating those labels as supported roles.
 String _activityRole(dynamic value) {
   final raw = '${value ?? ''}'.trim();
   if (raw.isEmpty) return 'Unknown role';

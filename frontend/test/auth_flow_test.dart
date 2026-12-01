@@ -5,8 +5,10 @@ import 'package:cacao/services/api_service.dart';
 import 'package:cacao/models/models.dart';
 import 'package:cacao/providers/pending_uploads.dart';
 import 'package:cacao/providers/state.dart';
+import 'package:cacao/routes/portal.dart';
 import 'package:cacao/app.dart';
 import 'package:cacao/screens/admin/admin_dashboard.dart';
+import 'package:cacao/screens/farmer/farmer_dashboard.dart';
 import 'package:cacao/theme.dart';
 import 'package:cacao/widgets/dashboard_shell.dart';
 import 'package:cacao/widgets/widgets.dart';
@@ -53,7 +55,7 @@ const Map<String, dynamic> _batchJson = {
   'latest_filename': 'cut-test-001.jpg',
 };
 
-/// A batch that graded badly - the buyer portal flags it for a closer look.
+/// A batch that graded badly - the admin review flags it for a closer look.
 const Map<String, dynamic> _riskyBatchJson = {
   'id': 8,
   'user_id': 1,
@@ -81,19 +83,9 @@ const Map<String, dynamic> _pendingBatchJson = {
   'record_count': 0,
 };
 
-/// The five actors Activity 2, Part A, lists, as `GET /api/roles` returns them.
+/// The two supported roles, as `GET /api/roles` returns them.
 const List<Map<String, dynamic>> _rolesJson = [
   {'name': 'farmer', 'description': 'Uploads cut-test photos for grading.'},
-  {
-    'name': 'staff',
-    'description': 'Cooperative staff who reviews and standardizes batches.',
-  },
-  {'name': 'buyer', 'description': 'Checks quality history before purchasing.'},
-  {
-    'name': 'extension_worker',
-    'description':
-        'Agricultural extension worker monitoring multiple farmer accounts.',
-  },
   {'name': 'admin', 'description': 'Manages users and settings.'},
 ];
 
@@ -1201,7 +1193,7 @@ void main() {
     expect(find.byIcon(Icons.delete_outline), findsOneWidget);
   });
 
-  test('roleLabel maps every slug the document uses onto its actor', () {
+  test('roleLabel keeps retired audit labels readable without supporting them', () {
     expect(roleLabel('farmer'), 'Farmer');
     expect(roleLabel('cooperative_staff'), 'Staff');
     expect(roleLabel('Cooperative Staff'), 'Staff');
@@ -1217,6 +1209,32 @@ void main() {
   test('roleSlug maps the supported labels to backend slugs', () {
     expect(roleSlug('Farmer'), 'farmer');
     expect(roleSlug('Admin'), 'admin');
+  });
+
+  test('the role catalogue exposes only Farmer and Admin', () async {
+    CacaoApi.client = buildMockClient();
+
+    final roles = await CacaoApi.fetchRoles();
+
+    expect(roles.map((row) => row['name']).toList(), ['farmer', 'admin']);
+  });
+
+  test('only Farmer and Admin roles open a portal', () {
+    AppUser user(String role) => AppUser(
+      id: '1',
+      name: 'Test Account',
+      email: 'test@example.com',
+      role: role,
+    );
+
+    expect(buildPortal(user('Farmer')), isA<FarmerDashboard>());
+    expect(buildPortal(user('Admin')), isA<AdminDashboard>());
+    for (final retired in ['staff', 'buyer', 'extension_worker']) {
+      expect(
+        () => buildPortal(user(retired)),
+        throwsA(isA<UnsupportedError>()),
+      );
+    }
   });
 
   test('updateUserRole PATCHes the backend with the role slug', () async {
