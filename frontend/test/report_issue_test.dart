@@ -124,7 +124,9 @@ void main() {
     },
   );
 
-  testWidgets('tabs and desktop two-column layout are present', (tester) async {
+  testWidgets('submit tab has no redundant recent panel but keeps My Reports', (
+    tester,
+  ) async {
     final rows = [
       _savedReport(id: 1, status: 'Open'),
       _savedReport(
@@ -170,30 +172,41 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('e.g., Farm, Web, Mobile App'), findsOneWidget);
-    expect(find.text('My Reports (Recent)'), findsOneWidget);
-    expect(find.text('Your recently submitted issue reports.'), findsOneWidget);
-    expect(find.text('View All Reports'), findsOneWidget);
 
-    final form = tester.getRect(
-      find.byKey(const ValueKey('issue-report-form-card')),
-    );
-    final recent = tester.getRect(
+    // The redundant "My Reports (Recent)" side panel is removed from the
+    // Submit a Report tab...
+    expect(find.text('My Reports (Recent)'), findsNothing);
+    expect(find.text('Your recently submitted issue reports.'), findsNothing);
+    expect(
       find.byKey(const ValueKey('issue-report-recent-card')),
+      findsNothing,
     );
-    expect(form.right, lessThan(recent.left));
-    expect((form.top - recent.top).abs(), lessThan(40));
+    expect(
+      find.byKey(const ValueKey('issue-report-form-card')),
+      findsOneWidget,
+    );
+    // ...while the separate My Reports functionality stays available.
+    expect(find.text('My Reports'), findsOneWidget);
+    expect(find.text('Wrong grade for batch'), findsNothing);
 
-    // The recent card is deliberately compact: only the three newest reports.
+    // Switching to My Reports still shows every saved report.
+    await tester.tap(find.text('My Reports'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('issue-report-history-card')),
+      findsOneWidget,
+    );
+    expect(find.text('Wrong grade for batch'), findsOneWidget);
     expect(find.text('Image will not upload'), findsOneWidget);
-    expect(find.text('Older report'), findsNothing);
-    expect(find.text('Open'), findsOneWidget);
+    expect(find.text('Batch record missing'), findsOneWidget);
+    expect(find.text('Older report'), findsOneWidget);
+    expect(find.text('Open'), findsWidgets);
     expect(find.text('In Progress'), findsOneWidget);
     expect(find.text('Resolved'), findsOneWidget);
-    expect(find.text('View Details'), findsNWidgets(3));
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('mobile stacks the form above recent reports and keeps tabs', (
+  testWidgets('mobile keeps the submit form and My Reports tab', (
     tester,
   ) async {
     CacaoApi.client = fakeBackend(
@@ -205,14 +218,15 @@ void main() {
 
     await _pumpReport(tester, width: 360);
 
-    final form = tester.getRect(
+    expect(
       find.byKey(const ValueKey('issue-report-form-card')),
+      findsOneWidget,
     );
-    final recent = tester.getRect(
+    expect(
       find.byKey(const ValueKey('issue-report-recent-card')),
+      findsNothing,
     );
-    expect(form.bottom, lessThanOrEqualTo(recent.top + 1));
-    expect((form.left - recent.left).abs(), lessThan(2));
+    expect(tester.takeException(), isNull);
 
     expect(find.byKey(const ValueKey('issue-report-tabs')), findsOneWidget);
     await tester.tap(find.text('My Reports'));
@@ -358,6 +372,10 @@ void main() {
         requests.where((r) => r.method == 'GET').length,
         greaterThanOrEqualTo(2),
       );
+
+      // The refreshed provider feeds the separate My Reports tab.
+      await tester.tap(find.text('My Reports'));
+      await tester.pumpAndSettle();
       expect(find.text('Wrong grade for batch'), findsWidgets);
       expect(find.text('Open'), findsWidgets);
     },

@@ -14,6 +14,8 @@ import 'package:cacao/services/farmer_batch_report.dart';
 
 import 'package:cacao/widgets/dashboard_shell.dart';
 
+import 'package:cacao/widgets/farmer_ui.dart';
+
 import 'package:cacao/models/models.dart';
 
 import 'package:cacao/providers/pending_uploads.dart';
@@ -451,6 +453,94 @@ class _Overview extends ConsumerWidget {
 
     void retryTrends() => ref.invalidate(trendsProvider);
 
+    // The same panels are composed differently by width: phone/tablet keeps
+    // the original story, while web pairs related content so the page does not
+    // become one long column of identical cards.
+    Widget? distributionPanel;
+    if (trendsAsync.isLoading) {
+      distributionPanel = const FarmerStateCard(
+        icon: Icons.hourglass_empty,
+        title: 'Loading your fermentation results...',
+        detail: 'Reading your classification summary.',
+        loading: true,
+      );
+    }
+    if (trendsAsync.error != null) {
+      distributionPanel = _recordsFailureCard(
+        context: context,
+        ref: ref,
+        error: trendsAsync.error!,
+        onRetry: retryTrends,
+        subject: 'your fermentation results',
+      );
+    }
+    if (trendsAsync is AsyncData) {
+      distributionPanel = _FermentationDonutCard(
+        counts: counts,
+        total: totalResults,
+      );
+    }
+
+    final issuePanel = _IssueReportsSummaryCard(
+      reportsAsync: reportsAsync,
+      onOpen: () => goTo(3),
+      onRetry: () => ref.invalidate(myIssueReportsProvider),
+    );
+
+    Widget? recentPanel;
+    Widget? trendsPanel;
+    Widget? insightsPanel;
+    if (batchesAsync is AsyncData && batches.isNotEmpty) {
+      recentPanel = SurfaceCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            FarmerPanelHeader(
+              icon: Icons.history_toggle_off_outlined,
+              title: 'Recent Classifications',
+              subtitle: 'Your three most recent classified batches.',
+              trailing: TextButton(
+                onPressed: () => goTo(2),
+                child: const Text('View All'),
+              ),
+            ),
+            for (final batch in batchesOrdered.take(3))
+              _RecentBatchTile(
+                batch: batch,
+                onView: () => showFarmerBatchDetail(context, ref, batch),
+              ),
+          ],
+        ),
+      );
+      trendsPanel = _FermentationTrendsCard(batches: batchesOrdered);
+      insightsPanel = _QualityInsightsCard(
+        averageConfidence: averageConfidence,
+        latestAiBatch: latestAiBatch,
+      );
+    }
+
+    List<Widget> spaced(List<Widget?> panels) {
+      final available = panels.whereType<Widget>().toList();
+      return [
+        for (var i = 0; i < available.length; i++) ...[
+          if (i > 0) const SizedBox(height: FarmerSpacing.section),
+          available[i],
+        ],
+      ];
+    }
+
+    final dashboardColumns = FarmerDashboardColumns(
+      primary: spaced([distributionPanel, recentPanel, trendsPanel]),
+      secondary: spaced([issuePanel, insightsPanel]),
+      narrow: spaced([
+        distributionPanel,
+        issuePanel,
+        recentPanel,
+        trendsPanel,
+        insightsPanel,
+      ]),
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -478,7 +568,6 @@ class _Overview extends ConsumerWidget {
               // Background layers fill whatever height the hero content needs.
               alignment: Alignment.centerLeft,
               children: [
-                // Full hero background image; cover crops instead of stretching.
                 Positioned.fill(
                   child: Image.asset(
                     'assets/images/cacao-beans.png',
@@ -486,145 +575,187 @@ class _Overview extends ConsumerWidget {
                     fit: BoxFit.cover,
                   ),
                 ),
-                // Dark overlay for readable content
+                // A single quiet overlay keeps the photography visible while
+                // preserving contrast for the farmer-facing copy.
                 Positioned.fill(
                   child: Container(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.centerLeft,
-                        end: Alignment.centerRight,
-                        colors: [
-                          AppColors.brown950.withValues(alpha: 0.92),
-                          AppColors.brown950.withValues(alpha: 0.74),
-                          AppColors.brown950.withValues(alpha: 0.52),
-                        ],
-                      ),
-                    ),
+                    color: AppColors.brown950.withValues(alpha: 0.84),
                   ),
                 ),
 
-                // Hero content
-                Padding(
-                  padding: const EdgeInsets.all(28),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        '${_greeting()}, ${user.name.trim().isEmpty ? 'Farmer' : user.name.trim()}',
-                        style: const TextStyle(
-                          fontSize: 22,
-                          letterSpacing: 0.3,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.gold,
-                        ),
-                      ),
-                      const SizedBox(height: 5),
-                      const Text(
-                        'CACAO QUALITY MANAGEMENT',
-                        style: TextStyle(
-                          fontSize: 10,
-                          letterSpacing: 1.3,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.gold,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
+                LayoutBuilder(
+                  builder: (context, heroBox) {
+                    final heroPadding = heroBox.maxWidth < 480 ? 20.0 : 28.0;
+                    final showSnapshot = heroBox.maxWidth >= 820;
 
-                      const Text(
-                        'Monitor your cacao batches and track their fermentation quality.',
-                        style: TextStyle(color: Colors.white70, height: 1.5),
-                      ),
-
-                      const SizedBox(height: 18),
-
-                      Wrap(
-                        spacing: 10,
-                        runSpacing: 10,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          PrimaryButton(
-                            label: 'Classify New Image',
-                            icon: Icons.add_a_photo_outlined,
-                            onPressed: () => goTo(1),
-                          ),
-
-                          TextButton.icon(
-                            onPressed: () => goTo(3),
-                            icon: const Icon(
-                              Icons.report_problem_outlined,
-                              size: 17,
+                    Widget heroValue(String label, String value) {
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 5),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                label,
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  letterSpacing: 0.7,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFFD2BCA8),
+                                ),
+                              ),
                             ),
-                            label: const Text('Report an Issue'),
-                            style: TextButton.styleFrom(
-                              foregroundColor: Colors.white,
+                            const SizedBox(width: 8),
+                            Text(
+                              value,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w900,
+                                color: AppColors.cream,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }
+
+                    final copy = Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Text(
+                          'CACAO QUALITY MANAGEMENT',
+                          style: TextStyle(
+                            fontSize: 10,
+                            letterSpacing: 1.4,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.gold,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          '${_greeting()}, ${user.name.trim().isEmpty ? 'Farmer' : user.name.trim()}',
+                          style: const TextStyle(
+                            fontSize: 21,
+                            letterSpacing: 0.2,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.cream,
+                            height: 1.25,
+                          ),
+                        ),
+                        const SizedBox(height: 7),
+                        const SizedBox(
+                          width: 42,
+                          child: Divider(thickness: 3, color: AppColors.gold),
+                        ),
+                        const SizedBox(height: 5),
+                        const Text(
+                          'Monitor your cacao batches and track their fermentation quality.',
+                          style: TextStyle(
+                            color: Color(0xFFD2BCA8),
+                            height: 1.45,
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 10,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            PrimaryButton(
+                              label: 'Classify New Image',
+                              icon: Icons.add_a_photo_outlined,
+                              onPressed: () => goTo(1),
+                            ),
+                            TextButton.icon(
+                              onPressed: () => goTo(3),
+                              icon: const Icon(
+                                Icons.report_problem_outlined,
+                                size: 17,
+                              ),
+                              label: const Text('Report an Issue'),
+                              style: TextButton.styleFrom(
+                                foregroundColor: AppColors.cream,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    );
+
+                    if (!showSnapshot) {
+                      return Padding(
+                        padding: EdgeInsets.all(heroPadding),
+                        child: copy,
+                      );
+                    }
+
+                    final hasBatchData = batchesAsync is AsyncData;
+                    return Padding(
+                      padding: EdgeInsets.all(heroPadding),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Expanded(child: copy),
+                          const SizedBox(width: FarmerSpacing.xl),
+                          Container(
+                            width: 230,
+                            padding: const EdgeInsets.all(FarmerSpacing.lg),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.07),
+                              borderRadius: BorderRadius.circular(
+                                FarmerRadius.inner,
+                              ),
+                              border: Border.all(
+                                color: AppColors.gold.withValues(alpha: 0.35),
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                const Text(
+                                  'YOUR WORKSPACE',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    letterSpacing: 1.1,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.gold,
+                                  ),
+                                ),
+                                const SizedBox(height: FarmerSpacing.sm),
+                                heroValue(
+                                  'BATCHES',
+                                  hasBatchData ? '${batches.length}' : '—',
+                                ),
+                                heroValue(
+                                  'CLASSIFIED',
+                                  hasBatchData ? '$classified' : '—',
+                                ),
+                                heroValue(
+                                  'PENDING',
+                                  hasBatchData ? '$pending' : '—',
+                                ),
+                              ],
                             ),
                           ),
                         ],
                       ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
               ],
             ),
           ),
         ),
 
-        const SizedBox(height: 24),
+        const SizedBox(height: FarmerSpacing.section),
 
-        Builder(
-          builder: (context) {
-            final p = Pal.of(context);
-
-            final headingColor = p.dark
-                ? AppColors.darkText
-                : p.cocoa
-                ? AppColors.cream
-                : const Color(0xFF2B160E);
-
-            final subtitleColor = p.dark
-                ? AppColors.darkMuted
-                : p.cocoa
-                ? const Color(0xFFD2BCA8)
-                : const Color(0xFF3D281D);
-
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 18),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'My Overview',
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w800,
-                            color: headingColor,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          'Personal summary of your own cacao records.',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: subtitleColor,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
+        const SectionHeading(
+          title: 'My Overview',
+          subtitle: 'Personal summary of your own cacao records.',
         ),
 
         if (batchesAsync.isLoading)
-          const _DashboardStateCard(
+          const FarmerStateCard(
             icon: Icons.hourglass_empty,
             title: 'Loading your batch records...',
             detail: 'Reading the batches you submitted.',
@@ -639,11 +770,12 @@ class _Overview extends ConsumerWidget {
             subject: 'your batches',
           ),
         if (batchesAsync is AsyncData && batches.isEmpty)
-          _DashboardStateCard(
+          FarmerStateCard(
             icon: Icons.inventory_2_outlined,
             title: "You haven't submitted any cacao batches yet.",
             detail: 'Classify a cut-test photo to create your first record.',
             actionLabel: 'Classify New Image',
+            actionIcon: Icons.add_a_photo_outlined,
             onAction: () => goTo(1),
           ),
         if (batchesAsync is AsyncData && batches.isNotEmpty) ...[
@@ -679,65 +811,10 @@ class _Overview extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: 22),
+          const SizedBox(height: FarmerSpacing.section),
         ],
 
-        if (trendsAsync.isLoading)
-          const _DashboardStateCard(
-            icon: Icons.hourglass_empty,
-            title: 'Loading your fermentation results...',
-            detail: 'Reading your classification summary.',
-            loading: true,
-          ),
-        if (trendsAsync.error != null)
-          _recordsFailureCard(
-            context: context,
-            ref: ref,
-            error: trendsAsync.error!,
-            onRetry: retryTrends,
-            subject: 'your fermentation results',
-          ),
-        if (trendsAsync is AsyncData)
-          _FermentationDonutCard(counts: counts, total: totalResults),
-
-        const SizedBox(height: 22),
-        _IssueReportsSummaryCard(
-          reportsAsync: reportsAsync,
-          onOpen: () => goTo(3),
-          onRetry: () => ref.invalidate(myIssueReportsProvider),
-        ),
-
-        if (batchesAsync is AsyncData && batches.isNotEmpty) ...[
-          const SizedBox(height: 22),
-          SurfaceCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SectionHeading(
-                  compact: true,
-                  title: 'Recent Classifications',
-                  subtitle: 'Your three most recent classified batches.',
-                  trailing: TextButton(
-                    onPressed: () => goTo(2),
-                    child: const Text('View All'),
-                  ),
-                ),
-                for (final batch in batchesOrdered.take(3))
-                  _RecentBatchTile(
-                    batch: batch,
-                    onView: () => showFarmerBatchDetail(context, ref, batch),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 22),
-          _FermentationTrendsCard(batches: batchesOrdered),
-          const SizedBox(height: 22),
-          _QualityInsightsCard(
-            averageConfidence: averageConfidence,
-            latestAiBatch: latestAiBatch,
-          ),
-        ],
+        dashboardColumns,
       ],
     );
   }
@@ -766,8 +843,8 @@ class _IssueReportsSummaryCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SectionHeading(
-            compact: true,
+          FarmerPanelHeader(
+            icon: Icons.report_problem_outlined,
             title: 'Issue Reports',
             subtitle: 'Your recently submitted reports.',
             trailing: TextButton(
@@ -839,8 +916,14 @@ class _IssueReportsSummaryCard extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
               onPressed: onOpen,
-              icon: const Icon(Icons.report_problem_outlined, size: 16),
+              icon: const Icon(Icons.north_east, size: 15),
               label: const Text('Report an Issue'),
+              style: TextButton.styleFrom(
+                foregroundColor: p.accent,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                minimumSize: const Size(0, 32),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
             ),
           ),
         ],
@@ -1102,8 +1185,8 @@ class _FermentationDonutCardState extends State<_FermentationDonutCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SectionHeading(
-            compact: true,
+          const FarmerPanelHeader(
+            icon: Icons.pie_chart_outline,
             title: 'Fermentation Distribution',
             subtitle: 'Distribution of your completed classifications only.',
           ),
@@ -1379,6 +1462,20 @@ class _RecentBatchTile extends StatelessWidget {
           label: const Text('View Details'),
         );
 
+        final statusIcon = Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+            color: p.accent.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(FarmerRadius.control),
+          ),
+          child: Icon(
+            _isCompletedBatch(batch) ? Icons.task_alt : Icons.schedule,
+            color: p.accent,
+            size: 18,
+          ),
+        );
+
         if (compact) {
           return InkWell(
             onTap: onView,
@@ -1396,13 +1493,7 @@ class _RecentBatchTile extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      Icon(
-                        _isCompletedBatch(batch)
-                            ? Icons.task_alt
-                            : Icons.schedule,
-                        color: p.accent,
-                        size: 20,
-                      ),
+                      statusIcon,
                       const SizedBox(width: 10),
                       Expanded(child: info),
                     ],
@@ -1427,11 +1518,7 @@ class _RecentBatchTile extends StatelessWidget {
             ),
             child: Row(
               children: [
-                Icon(
-                  _isCompletedBatch(batch) ? Icons.task_alt : Icons.schedule,
-                  color: p.accent,
-                  size: 20,
-                ),
+                statusIcon,
                 const SizedBox(width: 12),
                 Expanded(child: info),
                 details,
@@ -1468,8 +1555,8 @@ class _FermentationTrendsCardState extends State<_FermentationTrendsCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SectionHeading(
-            compact: true,
+          const FarmerPanelHeader(
+            icon: Icons.trending_up_outlined,
             title: 'Classification Trends',
             subtitle: 'How your completed classifications changed over time.',
           ),
@@ -1788,8 +1875,8 @@ class _QualityInsightsCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SectionHeading(
-            compact: true,
+          const FarmerPanelHeader(
+            icon: Icons.auto_awesome_outlined,
             title: 'AI Quality Insights',
             subtitle: 'Brief findings from your own classification history.',
           ),
@@ -1841,17 +1928,24 @@ class _InsightRow extends StatelessWidget {
     final p = Pal.of(context);
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       decoration: BoxDecoration(
-        color: p.soft,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: p.border),
+        color: p.soft.withValues(alpha: 0.6),
+        borderRadius: BorderRadius.circular(FarmerRadius.inner),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: p.accent, size: 19),
-          const SizedBox(width: 12),
+          Container(
+            width: 28,
+            height: 28,
+            decoration: BoxDecoration(
+              color: p.accent.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(FarmerRadius.control),
+            ),
+            child: Icon(icon, color: p.accent, size: 16),
+          ),
+          const SizedBox(width: FarmerSpacing.md),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1859,7 +1953,8 @@ class _InsightRow extends StatelessWidget {
                 Text(
                   label,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 11,
+                    letterSpacing: 0.3,
                     fontWeight: FontWeight.w800,
                     color: p.text,
                   ),
@@ -1917,7 +2012,7 @@ Widget _recordsFailureCard({
 }) {
   switch (_recordsFailureKind(error)) {
     case _RecordsFailureKind.connection:
-      return _DashboardStateCard(
+      return FarmerStateCard(
         icon: Icons.cloud_off_outlined,
         title: 'Cannot reach the backend server.',
         detail:
@@ -1926,7 +2021,7 @@ Widget _recordsFailureCard({
         onRetry: onRetry,
       );
     case _RecordsFailureKind.authentication:
-      return _DashboardStateCard(
+      return FarmerStateCard(
         icon: Icons.lock_outline,
         title: 'Your session has expired.',
         detail: 'Sign in again to load your personal records.',
@@ -1934,92 +2029,12 @@ Widget _recordsFailureCard({
         onAction: () => _endSession(ref, context),
       );
     case _RecordsFailureKind.server:
-      return _DashboardStateCard(
+      return FarmerStateCard(
         icon: Icons.error_outline,
         title: 'Could not load $subject.',
         detail: 'The server could not complete the request. Please try again.',
         onRetry: onRetry,
       );
-  }
-}
-
-class _DashboardStateCard extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String detail;
-  final bool loading;
-  final VoidCallback? onRetry;
-  final String? actionLabel;
-  final VoidCallback? onAction;
-
-  const _DashboardStateCard({
-    required this.icon,
-    required this.title,
-    required this.detail,
-    this.loading = false,
-    this.onRetry,
-    this.actionLabel,
-    this.onAction,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Pal.of(context);
-
-    final actions = <Widget>[];
-    if (onRetry != null) {
-      actions.add(
-        FilledButton.icon(
-          onPressed: onRetry,
-          icon: const Icon(Icons.refresh, size: 17),
-          label: const Text('Try Again'),
-        ),
-      );
-    }
-    if (onAction != null) {
-      actions.add(
-        OutlinedButton.icon(
-          onPressed: onAction,
-          icon: const Icon(Icons.login, size: 17),
-          label: Text(actionLabel ?? 'Sign In Again'),
-        ),
-      );
-    }
-
-    return SurfaceCard(
-      child: Column(
-        children: [
-          if (loading)
-            const Padding(
-              padding: EdgeInsets.only(bottom: 12),
-              child: CircularProgressIndicator(),
-            )
-          else
-            Icon(icon, size: 34, color: p.muted),
-          const SizedBox(height: 8),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: TextStyle(fontWeight: FontWeight.w800, color: p.text),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            detail,
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12, color: p.muted),
-          ),
-          if (actions.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              alignment: WrapAlignment.center,
-              children: actions,
-            ),
-          ],
-        ],
-      ),
-    );
   }
 }
 
@@ -2468,22 +2483,13 @@ class _ClassifyState extends ConsumerState<_Classify> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Classification Summary',
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w800,
-            color: p.text,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          _saved
+        FarmerPanelHeader(
+          icon: Icons.analytics_outlined,
+          title: 'Classification Summary',
+          subtitle: _saved
               ? 'Saved to your personal Batch History.'
               : 'Your result appears here immediately after analysis.',
-          style: TextStyle(fontSize: 12, color: p.muted),
         ),
-        const SizedBox(height: 16),
 
         if (result == null)
           Center(
@@ -2742,309 +2748,374 @@ class _ClassifyState extends ConsumerState<_Classify> {
             style: TextStyle(fontSize: 12, color: p.muted),
           ),
         ),
-        SizedBox(
-          width: double.infinity,
-          child: SurfaceCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Submit Cut-Test Image',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    color: p.text,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  'Name your batch and upload a clear cut-test photo.',
-                  style: TextStyle(fontSize: 12, color: p.muted),
-                ),
-                const SizedBox(height: 14),
-
-                SizedBox(
-                  width: double.infinity,
-                  child: TextField(
-                    controller: _name,
-                    enabled: !_busy,
-                    onChanged: (_) => _clearDraft(),
-                    maxLength: 80,
-                    decoration: const InputDecoration(
-                      labelText: 'Batch Name *',
-                      hintText: 'e.g. Cacao Batch 001',
-                      border: OutlineInputBorder(),
+        LayoutBuilder(
+          builder: (context, workspaceBox) {
+            final uploadCard = SizedBox(
+              width: double.infinity,
+              child: SurfaceCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const FarmerPanelHeader(
+                      icon: Icons.add_a_photo_outlined,
+                      title: 'Submit Cut-Test Image',
+                      subtitle:
+                          'Name your batch and upload a clear cut-test photo.',
                     ),
-                  ),
-                ),
-                const SizedBox(height: 14),
+                    const FarmerFormSectionLabel(
+                      label: 'Batch details',
+                      icon: Icons.edit_outlined,
+                    ),
 
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: p.soft,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: p.border, width: 1.5),
-                  ),
-                  child: Column(
-                    children: [
-                      if (_bytes == null) ...[
-                        Icon(
-                          Icons.cloud_upload_outlined,
-                          size: 38,
-                          color: p.accent,
+                    SizedBox(
+                      width: double.infinity,
+                      child: TextField(
+                        controller: _name,
+                        enabled: !_busy,
+                        onChanged: (_) => _clearDraft(),
+                        maxLength: 80,
+                        decoration: const InputDecoration(
+                          labelText: 'Batch Name *',
+                          hintText: 'e.g. Cacao Batch 001',
+                          border: OutlineInputBorder(),
                         ),
-                        const SizedBox(height: 5),
-                        Text(
-                          'Upload Cut-Test Photo',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w800,
-                            color: p.text,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Choose a clear image of the cut cacao beans.',
-                          style: TextStyle(fontSize: 12, color: p.muted),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'JPG or PNG · Maximum 10 MB',
-                          style: TextStyle(fontSize: 11, color: p.muted),
-                        ),
-                        const SizedBox(height: 12),
-                        Wrap(
-                          alignment: WrapAlignment.center,
-                          spacing: 10,
-                          runSpacing: 10,
-                          children: [
-                            FilledButton.icon(
-                              onPressed: _busy ? null : _pickCamera,
-                              icon: const Icon(
-                                Icons.photo_camera_outlined,
-                                size: 18,
-                              ),
-                              label: const Text('Capture Photo'),
-                            ),
-                            OutlinedButton.icon(
-                              onPressed: _busy
-                                  ? null
-                                  : () => _pick(ImageSource.gallery),
-                              icon: const Icon(
-                                Icons.photo_library_outlined,
-                                size: 18,
-                              ),
-                              label: const Text('Choose Image'),
-                            ),
-                          ],
-                        ),
-                      ] else ...[
-                        LayoutBuilder(
-                          builder: (context, previewBox) {
-                            final sideBySide = previewBox.maxWidth >= 660;
-                            final imageWidth = sideBySide
-                                ? (previewBox.maxWidth * 0.46)
-                                      .clamp(320.0, 392.0)
-                                      .toDouble()
-                                : math
-                                      .min(previewBox.maxWidth, 392.0)
-                                      .toDouble();
-                            final imageHeight = (imageWidth * 0.68)
-                                .clamp(220.0, 280.0)
-                                .toDouble();
-
-                            final fileName = _fileName ?? '';
-                            final dot = fileName.lastIndexOf('.');
-                            final fileType =
-                                dot >= 0 && dot < fileName.length - 1
-                                ? fileName.substring(dot + 1).toUpperCase()
-                                : 'IMAGE';
-
-                            // A contain-fit frame keeps the whole cut-test
-                            // photo visible without stretching or upscaling it.
-                            final preview = Container(
-                              width: imageWidth,
-                              height: imageHeight,
-                              decoration: BoxDecoration(
-                                color: p.card,
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              child: Center(
-                                child: ConstrainedBox(
-                                  constraints: BoxConstraints(
-                                    maxWidth: imageWidth,
-                                    maxHeight: imageHeight,
-                                  ),
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(10),
-                                    child: Image.memory(
-                                      _bytes!,
-                                      fit: BoxFit.contain,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            );
-
-                            final details = Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Icon(
-                                      Icons.image_outlined,
-                                      size: 16,
-                                      color: p.accent,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      'Selected Photo',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w800,
-                                        color: p.accent,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  fileName,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w700,
-                                    color: p.text,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  '${_fmtSize(_size)} · $fileType',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: p.muted,
-                                  ),
-                                ),
-                                const SizedBox(height: 14),
-                                Wrap(
-                                  spacing: 8,
-                                  runSpacing: 8,
-                                  children: [
-                                    FilledButton.icon(
-                                      onPressed: _busy
-                                          ? null
-                                          : () => _pick(ImageSource.gallery),
-                                      icon: const Icon(
-                                        Icons.upload_outlined,
-                                        size: 18,
-                                      ),
-                                      label: const Text('Upload Another'),
-                                    ),
-                                    TextButton.icon(
-                                      onPressed: _busy ? null : _remove,
-                                      icon: const Icon(
-                                        Icons.delete_outline,
-                                        size: 18,
-                                      ),
-                                      label: const Text('Remove'),
-                                      style: TextButton.styleFrom(
-                                        foregroundColor: AppColors.red,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 12),
-                                Text(
-                                  'JPG or PNG · Maximum 10 MB',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: p.muted,
-                                  ),
-                                ),
-                              ],
-                            );
-
-                            if (sideBySide) {
-                              return Row(
-                                crossAxisAlignment: CrossAxisAlignment.center,
-                                children: [
-                                  preview,
-                                  const SizedBox(width: 18),
-                                  Container(
-                                    width: 1,
-                                    height: imageHeight * 0.86,
-                                    color: p.border.withValues(alpha: 0.7),
-                                  ),
-                                  const SizedBox(width: 18),
-                                  Expanded(child: details),
-                                ],
-                              );
-                            }
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Center(child: preview),
-                                const SizedBox(height: 16),
-                                details,
-                              ],
-                            );
-                          },
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-
-                if (_busy) ...[
-                  const SizedBox(height: 14),
-                  _ProgressPanel(
-                    currentStep: _progressStep,
-                    uploadPercent: _uploadPercent,
-                  ),
-                ],
-
-                if (_message.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 10),
-                    child: Text(
-                      _message,
-                      style: TextStyle(
-                        fontSize: 12,
-                        height: 1.4,
-                        color: _isError ? AppColors.red : AppColors.green,
                       ),
                     ),
-                  ),
+                    const SizedBox(height: 16),
 
-                const SizedBox(height: 16),
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
-                    FilledButton.icon(
-                      onPressed: _busy ? null : _classify,
-                      icon: const Icon(Icons.auto_awesome, size: 18),
-                      label: Text(_busy ? 'Classifying...' : 'Classify Image'),
+                    const FarmerFormSectionLabel(
+                      label: 'Cut-test photo',
+                      icon: Icons.image_outlined,
                     ),
-                    OutlinedButton.icon(
-                      onPressed: _busy ? null : _resetForm,
-                      icon: const Icon(Icons.clear_all_outlined, size: 18),
-                      label: const Text('Clear Form'),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        color: p.soft.withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(FarmerRadius.inner),
+                        border: Border.all(
+                          color: p.accent.withValues(alpha: 0.35),
+                          width: 1.5,
+                        ),
+                      ),
+                      child: Column(
+                        children: [
+                          if (_bytes == null) ...[
+                            Icon(
+                              Icons.cloud_upload_outlined,
+                              size: 38,
+                              color: p.accent,
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              'Upload Cut-Test Photo',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                color: p.text,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Choose a clear image of the cut cacao beans.',
+                              style: TextStyle(fontSize: 12, color: p.muted),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'JPG or PNG · Maximum 10 MB',
+                              style: TextStyle(fontSize: 11, color: p.muted),
+                            ),
+                            const SizedBox(height: 12),
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              spacing: 10,
+                              runSpacing: 10,
+                              children: [
+                                FilledButton.icon(
+                                  onPressed: _busy ? null : _pickCamera,
+                                  icon: const Icon(
+                                    Icons.photo_camera_outlined,
+                                    size: 18,
+                                  ),
+                                  label: const Text('Capture Photo'),
+                                ),
+                                OutlinedButton.icon(
+                                  onPressed: _busy
+                                      ? null
+                                      : () => _pick(ImageSource.gallery),
+                                  icon: const Icon(
+                                    Icons.photo_library_outlined,
+                                    size: 18,
+                                  ),
+                                  label: const Text('Choose Image'),
+                                ),
+                              ],
+                            ),
+                          ] else ...[
+                            LayoutBuilder(
+                              builder: (context, previewBox) {
+                                final sideBySide = previewBox.maxWidth >= 660;
+                                final imageWidth = sideBySide
+                                    ? (previewBox.maxWidth * 0.46)
+                                          .clamp(320.0, 392.0)
+                                          .toDouble()
+                                    : math
+                                          .min(previewBox.maxWidth, 392.0)
+                                          .toDouble();
+                                final imageHeight = (imageWidth * 0.68)
+                                    .clamp(220.0, 280.0)
+                                    .toDouble();
+
+                                final fileName = _fileName ?? '';
+                                final dot = fileName.lastIndexOf('.');
+                                final fileType =
+                                    dot >= 0 && dot < fileName.length - 1
+                                    ? fileName.substring(dot + 1).toUpperCase()
+                                    : 'IMAGE';
+
+                                // A contain-fit frame keeps the whole cut-test
+                                // photo visible without stretching or upscaling it.
+                                final preview = Container(
+                                  width: imageWidth,
+                                  height: imageHeight,
+                                  decoration: BoxDecoration(
+                                    color: p.card,
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                  child: Center(
+                                    child: ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        maxWidth: imageWidth,
+                                        maxHeight: imageHeight,
+                                      ),
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(10),
+                                        child: Image.memory(
+                                          _bytes!,
+                                          fit: BoxFit.contain,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                );
+
+                                final details = Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Icon(
+                                          Icons.image_outlined,
+                                          size: 16,
+                                          color: p.accent,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          'Selected Photo',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w800,
+                                            color: p.accent,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      fileName,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w700,
+                                        color: p.text,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      '${_fmtSize(_size)} · $fileType',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: p.muted,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 14),
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 8,
+                                      children: [
+                                        FilledButton.icon(
+                                          onPressed: _busy
+                                              ? null
+                                              : () =>
+                                                    _pick(ImageSource.gallery),
+                                          icon: const Icon(
+                                            Icons.upload_outlined,
+                                            size: 18,
+                                          ),
+                                          label: const Text('Upload Another'),
+                                        ),
+                                        TextButton.icon(
+                                          onPressed: _busy ? null : _remove,
+                                          icon: const Icon(
+                                            Icons.delete_outline,
+                                            size: 18,
+                                          ),
+                                          label: const Text('Remove'),
+                                          style: TextButton.styleFrom(
+                                            foregroundColor: AppColors.red,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Text(
+                                      'JPG or PNG · Maximum 10 MB',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: p.muted,
+                                      ),
+                                    ),
+                                  ],
+                                );
+
+                                if (sideBySide) {
+                                  return Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.center,
+                                    children: [
+                                      preview,
+                                      const SizedBox(width: 18),
+                                      Container(
+                                        width: 1,
+                                        height: imageHeight * 0.86,
+                                        color: p.border.withValues(alpha: 0.7),
+                                      ),
+                                      const SizedBox(width: 18),
+                                      Expanded(child: details),
+                                    ],
+                                  );
+                                }
+                                return Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Center(child: preview),
+                                    const SizedBox(height: 16),
+                                    details,
+                                  ],
+                                );
+                              },
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+
+                    if (_busy) ...[
+                      const SizedBox(height: 14),
+                      _ProgressPanel(
+                        currentStep: _progressStep,
+                        uploadPercent: _uploadPercent,
+                      ),
+                    ],
+
+                    if (_message.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: FarmerSpacing.md),
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: FarmerSpacing.md,
+                            vertical: FarmerSpacing.sm + 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: (_isError ? AppColors.red : AppColors.green)
+                                .withValues(alpha: 0.10),
+                            borderRadius: BorderRadius.circular(
+                              FarmerRadius.inner,
+                            ),
+                            border: Border.all(
+                              color:
+                                  (_isError ? AppColors.red : AppColors.green)
+                                      .withValues(alpha: 0.30),
+                            ),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(
+                                _isError
+                                    ? Icons.error_outline
+                                    : Icons.check_circle_outline,
+                                size: 16,
+                                color: _isError
+                                    ? AppColors.red
+                                    : AppColors.green,
+                              ),
+                              const SizedBox(width: FarmerSpacing.sm),
+                              Expanded(
+                                child: Text(
+                                  _message,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    height: 1.4,
+                                    color: _isError
+                                        ? AppColors.red
+                                        : AppColors.green,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+
+                    const SizedBox(height: 16),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: [
+                        FilledButton.icon(
+                          onPressed: _busy ? null : _classify,
+                          icon: const Icon(Icons.auto_awesome, size: 18),
+                          label: Text(
+                            _busy ? 'Classifying...' : 'Classify Image',
+                          ),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: _busy ? null : _resetForm,
+                          icon: const Icon(Icons.clear_all_outlined, size: 18),
+                          label: const Text('Clear Form'),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ],
-            ),
-          ),
-        ),
+              ),
+            );
 
-        const SizedBox(height: 16),
-        SizedBox(
-          width: double.infinity,
-          child: SurfaceCard(child: _resultCard(p)),
+            final resultCard = SizedBox(
+              width: double.infinity,
+              child: SurfaceCard(child: _resultCard(p)),
+            );
+
+            if (workspaceBox.maxWidth < 1080) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [uploadCard, const SizedBox(height: 16), resultCard],
+              );
+            }
+
+            final resultWidth = workspaceBox.maxWidth >= 1280 ? 430.0 : 390.0;
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: uploadCard),
+                const SizedBox(width: 20),
+                SizedBox(width: resultWidth, child: resultCard),
+              ],
+            );
+          },
         ),
 
         const SizedBox(height: 16),
@@ -3333,7 +3404,7 @@ class _HistoryDropdown extends StatelessWidget {
           enabledBorder: border,
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(10),
-            borderSide: const BorderSide(color: AppColors.violet, width: 1.5),
+            borderSide: BorderSide(color: p.accent, width: 1.5),
           ),
         ),
         items: items,
@@ -4134,6 +4205,10 @@ class _HistoryState extends ConsumerState<_History> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              const FarmerFormSectionLabel(
+                label: 'Filters',
+                icon: Icons.filter_list_outlined,
+              ),
               LayoutBuilder(
                 builder: (context, box) {
                   final border = OutlineInputBorder(
@@ -4187,10 +4262,7 @@ class _HistoryState extends ConsumerState<_History> {
                           enabledBorder: border,
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(10),
-                            borderSide: const BorderSide(
-                              color: AppColors.violet,
-                              width: 1.5,
-                            ),
+                            borderSide: BorderSide(color: p.accent, width: 1.5),
                           ),
                         ),
                       ),
@@ -4289,6 +4361,12 @@ class _HistoryState extends ConsumerState<_History> {
                   );
                 },
               ),
+              const SizedBox(height: 16),
+              const FarmerFormSectionLabel(
+                label: 'Selected actions',
+                icon: Icons.file_download_outlined,
+              ),
+              Divider(height: 1, color: p.border.withValues(alpha: 0.7)),
               const SizedBox(height: 12),
 
               // Bulk export stays inside Batch History: no extra page or
@@ -4383,17 +4461,8 @@ class _HistoryState extends ConsumerState<_History> {
               const SizedBox(height: 16),
 
               if (async.isLoading)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 28),
-                  child: Center(
-                    child: Column(
-                      children: [
-                        CircularProgressIndicator(),
-                        SizedBox(height: 10),
-                        Text('Loading your batch history...'),
-                      ],
-                    ),
-                  ),
+                const FarmerLoadingBlock(
+                  message: 'Loading your batch history...',
                 )
               else if (async.error != null)
                 _recordsFailureCard(

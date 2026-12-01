@@ -7,6 +7,7 @@ import 'package:cacao/models/models.dart';
 import 'package:cacao/providers/state.dart';
 import 'package:cacao/services/api_service.dart';
 import 'package:cacao/theme.dart';
+import 'package:cacao/widgets/farmer_ui.dart';
 import 'package:cacao/widgets/widgets.dart';
 
 /// Farmer-facing Report an Issue page.
@@ -75,12 +76,6 @@ class _ReportFormScreenState extends ConsumerState<ReportFormScreen>
     setState(() => _tabIndex = _tabs.index);
   }
 
-  void _showTab(int index) {
-    if (index == _tabs.index) return;
-    _tabs.index = index;
-    _syncTab();
-  }
-
   Future<void> _submit() async {
     if (_submitting) return; // hard guard against double taps
     if (!_formKey.currentState!.validate()) return;
@@ -114,7 +109,7 @@ class _ReportFormScreenState extends ConsumerState<ReportFormScreen>
 
       if (!mounted) return;
 
-      // The recent card and dashboard both read this provider.
+      // The My Reports tab and dashboard both read this provider.
       ref.invalidate(myIssueReportsProvider);
 
       _titleCtrl.clear();
@@ -226,7 +221,7 @@ class _ReportFormScreenState extends ConsumerState<ReportFormScreen>
                       ),
                       const SizedBox(height: 20),
                       if (_tabIndex == 0)
-                        _submitTab(p, box.maxWidth, reportsAsync)
+                        _submitTab(p, box.maxWidth)
                       else
                         _historyCard(p, reportsAsync),
                     ],
@@ -240,213 +235,189 @@ class _ReportFormScreenState extends ConsumerState<ReportFormScreen>
     );
   }
 
-  Widget _submitTab(
-    Pal p,
-    double width,
-    AsyncValue<List<IssueReport>> reportsAsync,
-  ) {
+  Widget _submitTab(Pal p, double width) {
+    // The redundant "My Reports (Recent)" side panel was removed; submitted
+    // reports remain available in the separate My Reports tab.
     final form = _formCard(p);
-    final recent = _recentCard(p, reportsAsync);
-
-    if (width >= 1000) {
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(width: 540, child: form),
-          const SizedBox(width: 24),
-          Expanded(child: recent),
-        ],
-      );
-    }
-
-    if (width >= 720) {
-      final formWidth = (width * 0.52).clamp(320.0, 540.0).toDouble();
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(width: formWidth, child: form),
-          const SizedBox(width: 16),
-          Expanded(child: recent),
-        ],
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [form, const SizedBox(height: 18), recent],
+    final maxFormWidth = width >= 1000
+        ? 880.0
+        : width >= 760
+        ? 720.0
+        : 560.0;
+    return Center(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxFormWidth),
+        child: form,
+      ),
     );
   }
 
   Widget _formCard(Pal p) {
     final loading = _submitting;
 
-    return SurfaceCard(
+    final titleField = TextFormField(
+      controller: _titleCtrl,
+      enabled: !loading,
+      maxLength: 120,
+      decoration: const InputDecoration(
+        labelText: 'Issue Title',
+        hintText: 'e.g., Cannot upload classification image',
+        border: OutlineInputBorder(),
+      ),
+      validator: (v) {
+        final t = v?.trim() ?? '';
+        if (t.isEmpty) return 'Please enter a title.';
+        if (t.length < 5) return 'Title must be at least 5 characters.';
+        return null;
+      },
+    );
+
+    final categoryField = DropdownButtonFormField<String>(
+      initialValue: _category,
+      isExpanded: true,
+      hint: const Text('Select a category', overflow: TextOverflow.ellipsis),
+      decoration: const InputDecoration(
+        labelText: 'Category',
+        border: OutlineInputBorder(),
+      ),
+      items: _categories
+          .map(
+            (c) => DropdownMenuItem(
+              value: c,
+              child: Text(c, overflow: TextOverflow.ellipsis),
+            ),
+          )
+          .toList(),
+      onChanged: loading ? null : (v) => setState(() => _category = v),
+      validator: (v) => v == null ? 'Please choose a category.' : null,
+    );
+
+    final locationField = TextFormField(
+      controller: _locationCtrl,
+      enabled: !loading,
+      maxLength: 200,
+      decoration: const InputDecoration(
+        labelText: 'Location',
+        hintText: 'e.g., Farm, Web, Mobile App',
+        border: OutlineInputBorder(),
+      ),
+      validator: (v) => (v == null || v.trim().isEmpty)
+          ? 'Please enter the location or batch name.'
+          : null,
+    );
+
+    final descriptionField = TextFormField(
+      controller: _descCtrl,
+      enabled: !loading,
+      maxLines: 5,
+      maxLength: 3000,
+      decoration: const InputDecoration(
+        labelText: 'Description',
+        hintText: 'Describe what happened and how we can reproduce it.',
+        alignLabelWithHint: true,
+        border: OutlineInputBorder(),
+      ),
+      validator: (v) {
+        final t = v?.trim() ?? '';
+        if (t.isEmpty) return 'Please describe the problem.';
+        if (t.length < 15) return 'Add a bit more detail (15+ characters).';
+        return null;
+      },
+    );
+
+    // The outer tab card is the surface; this panel stays flat so the form no
+    // longer looks like a card nested inside another card.
+    return SizedBox(
       key: const ValueKey('issue-report-form-card'),
-      padding: const EdgeInsets.all(20),
+      width: double.infinity,
       child: Form(
         key: _formKey,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SectionHeading(
-              compact: true,
-              title: 'Submit a New Report',
-              subtitle: 'Provide the details of the issue you encountered.',
-            ),
-            if (_successMessage != null) _successBanner(p),
-            if (_errorMessage != null) _errorBanner(p),
-            TextFormField(
-              controller: _titleCtrl,
-              enabled: !loading,
-              maxLength: 120,
-              decoration: const InputDecoration(
-                labelText: 'Issue Title',
-                hintText: 'e.g., Cannot upload classification image',
-                border: OutlineInputBorder(),
-              ),
-              validator: (v) {
-                final t = v?.trim() ?? '';
-                if (t.isEmpty) return 'Please enter a title.';
-                if (t.length < 5) return 'Title must be at least 5 characters.';
-                return null;
-              },
-            ),
-            const SizedBox(height: 14),
-            DropdownButtonFormField<String>(
-              initialValue: _category,
-              isExpanded: true,
-              hint: const Text(
-                'Select a category',
-                overflow: TextOverflow.ellipsis,
-              ),
-              decoration: const InputDecoration(
-                labelText: 'Category',
-                border: OutlineInputBorder(),
-              ),
-              items: _categories
-                  .map(
-                    (c) => DropdownMenuItem(
-                      value: c,
-                      child: Text(c, overflow: TextOverflow.ellipsis),
-                    ),
+        child: LayoutBuilder(
+          builder: (context, formBox) {
+            final pairedFields = formBox.maxWidth >= 700;
+            final headingFields = pairedFields
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: titleField),
+                      const SizedBox(width: 16),
+                      SizedBox(width: 250, child: categoryField),
+                    ],
                   )
-                  .toList(),
-              onChanged: loading ? null : (v) => setState(() => _category = v),
-              validator: (v) => v == null ? 'Please choose a category.' : null,
-            ),
-            const SizedBox(height: 14),
-            TextFormField(
-              controller: _locationCtrl,
-              enabled: !loading,
-              maxLength: 200,
-              decoration: const InputDecoration(
-                labelText: 'Location',
-                hintText: 'e.g., Farm, Web, Mobile App',
-                border: OutlineInputBorder(),
-              ),
-              validator: (v) => (v == null || v.trim().isEmpty)
-                  ? 'Please enter the location or batch name.'
-                  : null,
-            ),
-            const SizedBox(height: 14),
-            TextFormField(
-              controller: _descCtrl,
-              enabled: !loading,
-              maxLines: 5,
-              maxLength: 3000,
-              decoration: const InputDecoration(
-                labelText: 'Description',
-                hintText: 'Describe what happened and how we can reproduce it.',
-                alignLabelWithHint: true,
-                border: OutlineInputBorder(),
-              ),
-              validator: (v) {
-                final t = v?.trim() ?? '';
-                if (t.isEmpty) return 'Please describe the problem.';
-                if (t.length < 15) {
-                  return 'Add a bit more detail (15+ characters).';
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              runSpacing: 8,
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      titleField,
+                      const SizedBox(height: 14),
+                      categoryField,
+                    ],
+                  );
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                OutlinedButton.icon(
-                  onPressed: loading ? null : _clearForm,
-                  icon: const Icon(Icons.clear, size: 16),
-                  label: const Text('Clear'),
+                const FarmerPanelHeader(
+                  icon: Icons.edit_note_outlined,
+                  title: 'Submit a New Report',
+                  subtitle: 'Provide the details of the issue you encountered.',
                 ),
-                // Disabled while loading -> no duplicate submit.
-                PrimaryButton(
-                  label: loading ? 'Submitting...' : 'Submit Report',
-                  icon: loading ? null : Icons.send,
-                  onPressed: loading ? null : _submit,
+                if (_successMessage != null) _successBanner(p),
+                if (_errorMessage != null) _errorBanner(p),
+                const FarmerFormSectionLabel(
+                  label: 'Report details',
+                  icon: Icons.label_outline,
                 ),
-              ],
-            ),
-            if (loading) ...[
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2.5),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Submitting your report, please wait...',
-                      style: TextStyle(fontSize: 12, color: p.muted),
+                headingFields,
+                const SizedBox(height: 18),
+                const FarmerFormSectionLabel(
+                  label: 'Location and description',
+                  icon: Icons.place_outlined,
+                ),
+                locationField,
+                const SizedBox(height: 14),
+                descriptionField,
+                const SizedBox(height: 12),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: loading ? null : _clearForm,
+                      icon: const Icon(Icons.clear, size: 16),
+                      label: const Text('Clear'),
                     ),
+                    // Disabled while loading -> no duplicate submit.
+                    PrimaryButton(
+                      label: loading ? 'Submitting...' : 'Submit Report',
+                      icon: loading ? null : Icons.send,
+                      onPressed: loading ? null : _submit,
+                    ),
+                  ],
+                ),
+                if (loading) ...[
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2.5),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Submitting your report, please wait...',
+                          style: TextStyle(fontSize: 12, color: p.muted),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
-              ),
-            ],
-          ],
+              ],
+            );
+          },
         ),
-      ),
-    );
-  }
-
-  Widget _recentCard(Pal p, AsyncValue<List<IssueReport>> reportsAsync) {
-    final newest = _newestFirst(reportsAsync.value);
-
-    return SurfaceCard(
-      key: const ValueKey('issue-report-recent-card'),
-      padding: const EdgeInsets.all(18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SectionHeading(
-            compact: true,
-            title: 'My Reports (Recent)',
-            subtitle: 'Your recently submitted issue reports.',
-            trailing: TextButton(
-              onPressed: () => _showTab(1),
-              child: const Text('View All Reports'),
-            ),
-          ),
-          if (reportsAsync.isLoading)
-            _loadingReports(p)
-          else if (reportsAsync.hasError)
-            _reportsError(p, () => ref.invalidate(myIssueReportsProvider))
-          else if (newest.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 6),
-              child: EmptyNote('No reports submitted yet.'),
-            )
-          else
-            for (final report in newest.take(3))
-              _IssueReportTile(
-                report: report,
-                onView: () => _showDetails(report),
-              ),
-        ],
       ),
     );
   }
@@ -460,15 +431,20 @@ class _ReportFormScreenState extends ConsumerState<ReportFormScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SectionHeading(
-            compact: true,
+          const FarmerPanelHeader(
+            icon: Icons.history_toggle_off_outlined,
             title: 'Report History',
             subtitle: 'Every report saved for your account, newest first.',
           ),
           if (reportsAsync.isLoading)
-            _loadingReports(p)
+            const FarmerLoadingBlock(message: 'Loading your reports…')
           else if (reportsAsync.hasError)
-            _reportsError(p, () => ref.invalidate(myIssueReportsProvider))
+            FarmerStateCard(
+              icon: Icons.cloud_off_outlined,
+              title: 'Your reports could not be loaded.',
+              detail: 'Check your connection and try again.',
+              onRetry: () => ref.invalidate(myIssueReportsProvider),
+            )
           else if (newest.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 8),
@@ -489,49 +465,6 @@ class _ReportFormScreenState extends ConsumerState<ReportFormScreen>
     final sorted = List<IssueReport>.from(reports ?? const <IssueReport>[]);
     sorted.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return sorted;
-  }
-
-  Widget _loadingReports(Pal p) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 20),
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(
-              width: 22,
-              height: 22,
-              child: CircularProgressIndicator(strokeWidth: 2.5),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              'Loading your reports…',
-              style: TextStyle(fontSize: 12, color: p.muted),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _reportsError(Pal p, VoidCallback retry) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          EmptyNote('Your reports could not be loaded.'),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton.icon(
-              onPressed: retry,
-              icon: const Icon(Icons.refresh, size: 15),
-              label: const Text('Try Again'),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 
   Widget _successBanner(Pal p) {
